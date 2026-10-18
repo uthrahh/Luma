@@ -6,6 +6,7 @@ import { getLocalDateString } from "@luma/utils";
 import { EnvironmentRenderer } from "@/components/environment/EnvironmentRenderer";
 import { useEnvironmentState } from "@/hooks/useEnvironmentState";
 import { useHomeData } from "@/hooks/useHomeData";
+import { SignOutButton } from "@/components/home/SignOutButton";
 import { GreetingHeader } from "@/components/home/GreetingHeader";
 import { QuoteOfTheSession } from "@/components/home/QuoteOfTheSession";
 import { NextActionCard } from "@/components/home/NextActionCard";
@@ -37,7 +38,10 @@ export function HomeClient({ userId, fullName, scene, timeMode, showQuotes, quot
       <EnvironmentRenderer {...environment} />
       <div className="space-y-8 animate-fade-in">
         <header className="space-y-2">
-          <GreetingHeader name={fullName.split(" ")[0] ?? fullName} />
+          <div className="flex items-start justify-between gap-4">
+            <GreetingHeader name={fullName.split(" ")[0] ?? fullName} />
+            <SignOutButton />
+          </div>
           {showQuotes && <QuoteOfTheSession quotes={quotes} />}
         </header>
 

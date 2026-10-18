@@ -7,7 +7,7 @@ export default async function CalendarPage() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) redirect("/");
+  if (!user) redirect("/login");
 
   return <CalendarClient userId={user.id} />;
 }

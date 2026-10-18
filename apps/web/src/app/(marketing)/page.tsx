@@ -52,21 +52,14 @@ const ENV_PREVIEW_TIME = {
   fields: "afternoon",
 } as const;
 
-export default function MarketingHome({ searchParams }: { searchParams: { auth?: string } }) {
-  const authRequired = searchParams.auth === "required";
-
+export default function MarketingHome() {
   return (
     <div className="min-h-screen bg-paper">
-      {authRequired && (
-        <div className="border-b border-accent/30 bg-accent/10 px-6 py-3 text-center text-sm text-ink">
-          You&apos;re signed out. This app isn&apos;t open to the public yet — ask for a new sign-in link.
-        </div>
-      )}
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-6">
         <span className="font-display text-xl text-ink">Luma</span>
         <nav className="flex items-center gap-4">
-          <Link href="/home" className="focus-ring text-sm text-ink-soft hover:text-ink">
-            Open app
+          <Link href="/login" className="focus-ring text-sm text-ink-soft hover:text-ink">
+            Sign in
           </Link>
         </nav>
       </header>
@@ -192,7 +185,7 @@ export default function MarketingHome({ searchParams }: { searchParams: { auth?:
       <section className="mx-auto max-w-3xl px-6 py-16 text-center">
         <Reveal>
           <h2 className="font-display text-2xl text-ink">Still early</h2>
-          <p className="mt-2 text-sm text-ink-soft">Luma is in private development right now — not yet open to the public.</p>
+          <p className="mt-2 text-sm text-ink-soft">Luma is an early version — expect rough edges while it grows.</p>
           <Link href="/home" className="mt-6 inline-block">
             <Button size="lg" variant="secondary">
               Open app

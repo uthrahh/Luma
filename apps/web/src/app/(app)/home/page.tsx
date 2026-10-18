@@ -8,7 +8,7 @@ export default async function HomePage() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) redirect("/");
+  if (!user) redirect("/login");
 
   const [{ data: profile }, { data: envPrefs }, { data: settings }, { data: defaultQuotes }, { data: userQuotes }] =
     await Promise.all([

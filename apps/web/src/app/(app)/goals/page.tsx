@@ -7,7 +7,7 @@ export default async function GoalsPage() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) redirect("/");
+  if (!user) redirect("/login");
 
   return <GoalsListClient userId={user.id} />;
 }

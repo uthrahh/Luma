@@ -1,7 +1,7 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/", "/auth", "/privacy", "/terms", "/pricing"];
+const PUBLIC_PATHS = ["/", "/login", "/auth", "/privacy", "/terms", "/pricing"];
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request: { headers: request.headers } });
@@ -33,15 +33,14 @@ export async function middleware(request: NextRequest) {
   const isPublic = PUBLIC_PATHS.some((p) => request.nextUrl.pathname === p || request.nextUrl.pathname.startsWith(`${p}/`));
 
   if (!user && !isPublic) {
-    // No login page exists right now (single-user app, not yet open to the
-    // public — see docs/PRODUCT.md). An expired/missing session bounces to
-    // the marketing page rather than a dead /login route; re-authenticating
-    // happens via a one-off magic link, not a form. The ?auth=required flag
-    // lets the marketing page explain the bounce instead of silently
-    // reloading — without it, "Open app" doing nothing visible looks broken.
-    const redirectUrl = new URL("/", request.url);
-    redirectUrl.searchParams.set("auth", "required");
-    return NextResponse.redirect(redirectUrl);
+    const loginUrl = new URL("/login", request.url);
+    loginUrl.searchParams.set("next", request.nextUrl.pathname + request.nextUrl.search);
+    return NextResponse.redirect(loginUrl);
+  }
+
+  // Already signed in: skip the login form.
+  if (user && request.nextUrl.pathname === "/login") {
+    return NextResponse.redirect(new URL("/home", request.url));
   }
 
   return response;
