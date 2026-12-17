@@ -6,3 +6,4 @@ export * from "./seed";
 export * from "./exchange";
 export * from "./sync";
 export * from "./memory-server";
+export * from "./widgets";

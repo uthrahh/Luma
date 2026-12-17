@@ -5,7 +5,7 @@ Status: **Phase 0 approved 2026-12-18; Phase 1 in progress.** Versions were chec
 ## 1. Shape of the system
 
 ```
- ┌──────────────── Device (phone or laptop browser) ────────────────┐
+ ┌──────── Device (phone, browser, or desktop app) ─────────────────┐
  │                                                                   │
  │  React Native UI (Expo Router)                                    │
  │        │ reads (sync, instant)        ▲ re-render                 │
@@ -18,7 +18,7 @@ Status: **Phase 0 approved 2026-12-18; Phase 1 in progress.** Versions were chec
  │        ▼                    │ pull                                │
  │  Outbox ──────► Sync engine ┘                                     │
  │                     │  ▲                                          │
- │  Widget snapshot ◄──┘  │   (Android widget / iOS WidgetKit)       │
+ │  Widget snapshots ◄─┘  │  → home screen, desktop, pop-out windows │
  └─────────────────────── │ ──────────────────────────────────────────┘
                          │ HTTPS, only when online and signed in
                 ┌────────▼─────────┐
@@ -37,8 +37,10 @@ The local database is the source of truth on each device. Supabase is a replica 
 | Data shapes / migrations | Zod schemas per record kind + small hand-written SQL migrations | zod 4.6 | One generic record store (D-040) |
 | Read model | Zustand store hydrated from SQLite | — | Sub-100 ms logging (D-006) |
 | Sync + auth | Supabase (Postgres, Auth, RLS, Storage), `@supabase/supabase-js` | 2.120.1 | Free tier; custom outbox + LWW sync (D-007) |
+| Widget engine | `packages/domain/src/widgets.ts`: widget definitions → platform-neutral snapshots | — | One engine, many renderers (D-042) |
 | Android widget | `react-native-android-widget` | 0.26.1 | JSX → RemoteViews, click handlers in headless JS |
-| iOS widget | `@bacons/apple-targets` + SwiftUI WidgetKit + App Intents | 5.0.0 | Only if you're on iPhone with a paid developer account |
+| iOS / macOS widget | `@bacons/apple-targets` + SwiftUI WidgetKit + App Intents | 5.0.0 | Product phase: needs a Mac or EAS cloud build + Apple Developer account (D-044) |
+| Desktop app | Tauri 2 shell around the web build (`@tauri-apps/cli` 2.13), `@tauri-apps/plugin-sql` (native SQLite), autostart, global shortcut | 2.13.1 | Windows first, macOS later; small and light enough to keep widget windows open all day (D-043) |
 | Notifications | `expo-notifications` (local only) | 58.1.12 | No push server |
 | App lock | `expo-local-authentication` | 58.0.3 | Fingerprint/face/device PIN |
 | Animation | `react-native-reanimated` | 4.8.1 | Page flip, progress bars |
@@ -222,6 +224,15 @@ Supabase pauses free projects after a week without activity; this happened to th
 
 ## 6. Web specifics
 
+**One tab owns the database.** OPFS gives one open handle per file, so a second tab can't open SQLite while the first has it.
+
+- The tab that holds the Web Lock `lifeos-db` owns the database.
+- Any other tab shows "LifeOS is open in another tab — Use LifeOS here". Choosing it posts a request on a `BroadcastChannel` (tagged with the sender, because a channel also delivers to the sender's own page).
+- The owner finishes any write in progress, then **reloads**. Closing the connection doesn't free the files, because expo-sqlite's web worker keeps its access handles; unloading the page frees them and releases the lock.
+- The new tab waits for the lock, then retries opening for up to 5 s while the old worker shuts down (D-045).
+- Pop-out widget windows never open the database (§9).
+
+
 - **Database:** expo-sqlite's web build uses `wa-sqlite` in a worker with OPFS persistence. It needs a cross-origin-isolated page: the host must send `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: credentialless` (from the package's own documentation). Set in `vercel.json` and in Metro dev middleware.
   - Consequence: YouTube embeds won't load inside the app, so links open in a new tab, which is the plan anyway.
   - *(spike)* Safari support for `credentialless` has lagged behind Chrome. It's fine for Chrome/Edge on Windows, and only matters if you'd use LifeOS in Safari.
@@ -281,35 +292,74 @@ The "now" picker is deterministic, so the user can always tell why something was
 
 A "not now" button skips to the next suggestion for 2 hours.
 
-## 9. Widget
+## 9. Widgets
 
-### 9.1 Shared design
+### 9.1 Model: definitions → snapshots → renderers
 
-- The app keeps a compact **widget snapshot**: a small JSON object holding only what the pages draw — the habit grid for the last 14 days, sleep bars, today's affirmations, the latest gratitude, open to-dos, today's plan.
-- The snapshot is rewritten after any change that affects a page.
-- Private areas are replaced by "Hidden" when "hide sensitive areas" is on.
-- Widget taps come back as actions (`toggle-habit`, `page:<n>`, `open:<route>`).
+- **Definition** (record kind `widget`, user data, D-042):
+  `{ name, type, size, config, theme }`.
+  - `type` is one of `habits`, `habit_grid`, `tracker`, `todo`, `schedule`, `goal`, `now`, `quote`, `journal_book`.
+  - `config` names what it shows (which habits, which tracker, which goal, …).
+  - New types are added in code; new widgets are made by the user.
+- **Snapshot** (computed, never stored as truth): a small JSON object built by the pure function `buildWidgetSnapshot(definition, data, today)` in `packages/domain`.
+  - It is made of generic **blocks**: `checklist`, `metric`, `progress`, `grid`, `timeline`, `text`, `pages`.
+  - Each renderer only has to draw these 7 block kinds, so every widget type works on every platform as soon as its blocks do.
+  - Items carry **actions**: `toggle_habit`, `log_metric`, `complete_task`, `open` (a deep link such as `lifeos://goals/<id>`).
+- **Renderers** draw snapshots: the in-app preview, the web pop-out window, Android home-screen widgets, desktop widget windows, and later iOS/macOS WidgetKit.
+- **Actions** run through one function, `applyWidgetAction(store, action)` in `packages/data`. It does the same write the app makes for the same tap, so widget taps get the same deterministic ids, outbox entries and sync.
 
-### 9.2 Android (`react-native-android-widget`)
+### 9.2 Refresh
 
-- **Rendering:** the widget is described in JSX (`FlexWidget`, `TextWidget`, `SvgWidget`, `ImageWidget`).
-  - Ruled lines, the hand-drawn grid and the sleep bars are SVG with slightly jittered strokes so they look hand-drawn.
-  - Paper is a bundled texture image.
-- **Navigation:** arrow buttons and sticky-note tabs on the edge. Each press runs the widget task handler, which stores the page index and re-renders.
-- **Two-page spread:** used on wide widget sizes when the setting is on.
-- **Toggling a habit:** the handler opens the same SQLite database, writes the `habit_log` (deterministic id) and an outbox entry, then re-renders. Sync happens the next time the app runs.
-- **Journal page:** deep-links into the app (`lifeos://journal/new`).
-- **Can't do:** swipe gestures, smooth page-flip animation, scrolling long text on every launcher (lists are capped to fit).
-- *(spike, first week of Phase 5)*: custom handwriting font in `TextWidget` and SVG rendering quality on your launcher. Fallback: draw the whole page as one bitmap with tap zones overlaid.
+- The app recomputes snapshots for every widget after any change to the kinds a widget depends on, debounced to about 300 ms.
+- It then publishes them to the platform channel:
+  - in-app: re-render;
+  - web: `BroadcastChannel('lifeos-widgets')`;
+  - Android: `requestWidgetUpdate`;
+  - desktop: a Tauri event;
+  - iOS: write to the App Group and call `WidgetCenter.reloadTimelines`.
+- **Day rollover:** snapshots carry `day`; renderers request a refresh when the local day changes. Android also gets a 30-minute periodic update.
+- **Privacy:** items from private areas become "Private" when "hide sensitive areas" is on. The snapshot builder does this, so no renderer can leak.
 
-### 9.3 iOS (only if iPhone with a paid developer account)
+### 9.3 Web pop-out widgets
 
-- SwiftUI WidgetKit target via `@bacons/apple-targets`, with an App Group shared with the app.
-- The snapshot is written to App Group storage. Buttons run App Intents (iOS 17+) that flip pages or toggle today's habit, then reload the timeline.
-- No scrolling, no swipe, no animation beyond the system's.
-- Building it needs a Mac with Xcode or a cloud build, plus the paid account. Without those, an iPhone gets the PWA and no widget.
+- `/widget/<id>` renders one widget to fill its window. The root layout skips the database for this route.
+  - **Pop out:** `window.open` sized to the widget.
+  - **Keep on top** (Chrome/Edge): a Document Picture-in-Picture window containing an iframe of `/widget/<id>`. It floats over other apps.
+- The window asks the owning tab for snapshots over `BroadcastChannel('lifeos-widgets')` (a hello every 10 s) and posts taps back. The owner applies them with `applyWidgetAction` and answers with a fresh snapshot (measured: 68 ms round trip, production build).
+- The owner only rebuilds snapshots while a window has said hello in the last 25 s, so having no windows open costs nothing.
+- With no LifeOS tab open, the window shows the last snapshot (kept in `localStorage`) and "Not updating. Open LifeOS in a tab."
 
-### 9.4 In-app Journal mode
+### 9.4 Android home screen (`react-native-android-widget`)
+
+- **Widget sizes:** one provider per size (small 2×2, medium 4×2, large 4×4) appears in the launcher's widget picker.
+- **Choosing what to show:** placing a provider opens a configuration screen listing your widget definitions. The choice is stored per Android widget id (`widget_instance` setting: appWidgetId → definition id). Long-press → reconfigure changes it later.
+- **Rendering:** JSX (`FlexWidget`, `TextWidget`, `SvgWidget`, `ImageWidget`) per block kind. Lists are capped to what fits.
+- **Taps:** they run the widget task handler (headless JS in the app process). It opens the same SQLite database, calls `applyWidgetAction`, rebuilds the snapshot and re-renders. Sync happens the next time the app runs.
+- **Journal book:** arrow buttons and sticky-note tabs flip pages by storing the page index and re-rendering. Ruled lines and the hand-drawn grid are SVG with jittered strokes. Paper is a bundled texture.
+- **Can't do:** swipe gestures, page-flip animation, scrolling on every launcher.
+- *(spike, start of Phase 5)*: handwriting font in `TextWidget` and SVG quality on OxygenOS's launcher. Fallback: render the page as one bitmap with tap zones.
+
+### 9.5 Desktop app and desktop widgets (Tauri 2)
+
+- The desktop app is the web build inside Tauri's system webview (WebView2 on Windows, WKWebView on macOS).
+  - Data uses **native SQLite** through `@tauri-apps/plugin-sql`, behind the same `SqlDriver` interface (D-043). The single-tab OPFS limit doesn't apply.
+- **Main window:** the full app. Closing it keeps LifeOS running in the system tray.
+- **Widget windows:** each placed widget is a small window loading `/widget/<id>`.
+  - Window options: frameless, transparent, `alwaysOnBottom` (sits on the desktop under other windows), `skipTaskbar`, and a remembered position and size.
+  - Snapshots and actions go over Tauri events to the main window's store, so there's one store and no second copy of the data.
+- **Extras:** start with the computer (`plugin-autostart`), a global quick-capture shortcut (`plugin-global-shortcut`), local notifications.
+- *(spike, start of desktop work)*: Rust toolchain + WebView2 build on this laptop; `alwaysOnBottom` behaviour on Windows 11 when "Show desktop" is pressed; memory with 5 widget windows open (target < 150 MB total).
+
+### 9.6 iOS and macOS (product phase)
+
+- One SwiftUI WidgetKit extension via `@bacons/apple-targets`, sharing an App Group with the app.
+  - The app writes snapshots to the App Group and reloads timelines.
+  - A configurable widget (App Intent configuration) lists your widget definitions as `AppEntity` choices.
+  - Buttons run App Intents (iOS 17+). They write the action to a small queue in the App Group, update the snapshot optimistically, and the app applies the queue through `applyWidgetAction` on next launch or background refresh.
+- macOS desktop widgets come from the same extension in a Mac build of the app.
+- Building needs a Mac with Xcode or an EAS cloud build; installing on devices needs the Apple Developer Program (D-044).
+
+### 9.7 In-app Journal mode
 
 Full-screen notebook with the same pages, a real 3D page-curl flip (Reanimated), and swipe gestures. It's the "everything the widget can't do" version.
 
@@ -336,7 +386,8 @@ Full-screen notebook with the same pages, a real 3D page-curl flip (Reanimated),
 | Habit tap → visual tick | < 100 ms (target < 16 ms) | In-memory update first, SQLite write-behind |
 | Cold start to Today (phone, release) | < 1.5 s | Hydrate the last 400 days of logs; older logs load on demand |
 | Goal tree recompute after a log | < 5 ms | Ancestor-only recompute |
-| Widget tap → re-render | < 1 s | Headless handler, snapshot read |
+| Widget tap → re-render | < 1 s (in-app/web/desktop: < 100 ms) | Headless handler on Android; event round-trip on desktop and web |
+| Snapshot rebuild for all widgets | < 10 ms | Pure function over the in-memory read model |
 
 ## 13. Testing
 
@@ -356,6 +407,8 @@ Full-screen notebook with the same pages, a real 3D page-curl flip (Reanimated),
 | Dev | `npx expo start` (phone via dev build, laptop via web) | Local + a dev Supabase project or the main one under a separate user — decided in Phase 1 |
 | Laptop | Vercel (free) web app, installed as a PWA | Main Supabase project |
 | Phone (OnePlus Nord CE3) | Android release APK built locally with Gradle (`npx expo run:android --variant release`), installed over USB with `adb` or by copying the APK | Main Supabase project |
+| Laptop app (Windows) | Tauri build (`.msi`/`.exe` installer) made locally; unsigned for personal use | Main Supabase project |
+| iPhone / Mac (product phase) | EAS cloud build or a Mac with Xcode; TestFlight / App Store | Main Supabase project |
 
 On OxygenOS, set LifeOS's battery usage to allow background activity, or notifications and widget refreshes can be delayed (D-039).
 

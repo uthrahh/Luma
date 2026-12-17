@@ -11,10 +11,16 @@ export function databaseName(userId: string | null): string {
  * Transactions are serialized with a mutex because the async API lets other
  * statements interleave with an open transaction on the same connection.
  */
-export function expoSqliteDriver(db: SQLiteDatabase): SqlDriver {
+export type ClosableDriver = SqlDriver & { close(): Promise<void> };
+
+export function expoSqliteDriver(db: SQLiteDatabase): ClosableDriver {
   const lock = createMutex();
   let depth = 0;
   return {
+    /** Waits for any open transaction, then closes the connection (web: releases the OPFS file for another tab). */
+    close() {
+      return lock(() => db.closeAsync());
+    },
     async exec(sql) {
       await db.execAsync(sql);
     },
@@ -44,7 +50,7 @@ export function expoSqliteDriver(db: SQLiteDatabase): SqlDriver {
   };
 }
 
-export async function openDeviceDatabase(userId: string | null): Promise<SqlDriver> {
+export async function openDeviceDatabase(userId: string | null): Promise<ClosableDriver> {
   const db = await openDatabaseAsync(databaseName(userId));
   await db.execAsync("PRAGMA journal_mode = WAL;");
   return expoSqliteDriver(db);

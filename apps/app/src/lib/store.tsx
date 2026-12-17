@@ -3,6 +3,7 @@ import { getRandomBytes } from "expo-crypto";
 import {
   type ReactNode,
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -10,16 +11,23 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { openDeviceDatabase } from "./sqlite-driver";
+import { type DbLock, onTakeoverRequest, takeOverDbLock, tryAcquireDbLock } from "./db-lock";
+import { type ClosableDriver, openDeviceDatabase } from "./sqlite-driver";
 import { STARTER_FILES } from "./starter";
 
 const StoreContext = createContext<RecordStore | null>(null);
 
-type OpenState = { status: "loading" } | { status: "ready"; store: RecordStore } | { status: "error"; error: Error };
+export type OpenState =
+  | { status: "loading" }
+  | { status: "ready"; store: RecordStore }
+  | { status: "error"; error: Error }
+  /** Web: another tab has the database. */
+  | { status: "busy"; takeOver: () => void }
+  /** Web: this tab handed the database to another tab. */
+  | { status: "moved"; takeOver: () => void };
 
-/** Opens the device database, loads the starter kit (idempotent), and provides the store to the app. */
-export async function openStore(): Promise<RecordStore> {
-  const driver = await openDeviceDatabase(null);
+/** Opens the device database and loads the starter kit (idempotent). */
+export async function openStore(driver: ClosableDriver): Promise<RecordStore> {
   const store = await RecordStore.open(driver, { randomBytes: (n) => getRandomBytes(n) });
   const starter = buildSeed(STARTER_FILES);
   if (starter.errors.length > 0) console.warn("Starter kit problems:", starter.errors);
@@ -27,6 +35,39 @@ export async function openStore(): Promise<RecordStore> {
   return store;
 }
 
+const asError = (e: unknown) => (e instanceof Error ? e : new Error(String(e)));
+
+type Session = { store: RecordStore; driver: ClosableDriver; lock: DbLock };
+
+/** One open database per page, shared by every mount (effects can run twice in development). */
+let session: Promise<Session | "busy"> | null = null;
+
+/** The previous tab's database worker can take a moment to let go of the files after a handover. */
+const FILE_BUSY = /Access Handle|createSyncAccessHandle|NoModificationAllowed/i;
+
+async function openDriverWithRetry(): Promise<ClosableDriver> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await openDeviceDatabase(null);
+    } catch (error) {
+      if (attempt >= 20 || !FILE_BUSY.test(asError(error).message)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }
+}
+
+async function openSession(lock: DbLock | null): Promise<Session | "busy"> {
+  if (!lock) return "busy";
+  try {
+    const driver = await openDriverWithRetry();
+    return { store: await openStore(driver), driver, lock };
+  } catch (error) {
+    lock.release();
+    throw error;
+  }
+}
+
+/** Opens the store (taking the single-tab lock on web) and provides it to the app. */
 export function StoreProvider({
   children,
   fallback,
@@ -35,17 +76,44 @@ export function StoreProvider({
   fallback: (state: OpenState) => ReactNode;
 }) {
   const [state, setState] = useState<OpenState>({ status: "loading" });
-  useEffect(() => {
-    let cancelled = false;
-    openStore().then(
-      (store) => !cancelled && setState({ status: "ready", store }),
-      (error: unknown) =>
-        !cancelled && setState({ status: "error", error: error instanceof Error ? error : new Error(String(error)) }),
+
+  const follow = useCallback((pending: Promise<Session | "busy">, alive: () => boolean, takeOver: () => void) => {
+    pending.then(
+      (result) =>
+        alive() &&
+        setState(result === "busy" ? { status: "busy", takeOver } : { status: "ready", store: result.store }),
+      (error: unknown) => alive() && setState({ status: "error", error: asError(error) }),
     );
-    return () => {
-      cancelled = true;
-    };
   }, []);
+
+  useEffect(() => {
+    let alive = true;
+    const isAlive = () => alive;
+    const takeOver = () => {
+      setState({ status: "loading" });
+      session = takeOverDbLock().then(openSession);
+      follow(session, isAlive, takeOver);
+    };
+    session ??= tryAcquireDbLock().then(openSession);
+    follow(session, isAlive, takeOver);
+
+    const stop = onTakeoverRequest(async () => {
+      const current = await session?.catch(() => null);
+      if (!current || current === "busy") return;
+      session = null;
+      if (alive) setState({ status: "moved", takeOver });
+      // Let any write in progress finish, then reload. Closing the connection doesn't free the
+      // database files on the web (the SQLite worker keeps them open), but unloading the page does,
+      // and it releases the lock at the same moment. The reloaded tab then shows "open in another tab".
+      await current.driver.close().catch(() => {});
+      window.location.reload();
+    });
+    return () => {
+      alive = false;
+      stop();
+    };
+  }, [follow]);
+
   if (state.status !== "ready") return <>{fallback(state)}</>;
   return <StoreContext.Provider value={state.store}>{children}</StoreContext.Provider>;
 }

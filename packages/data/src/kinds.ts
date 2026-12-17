@@ -87,6 +87,14 @@ export const schemas = {
     fields: z.record(z.string(), z.unknown()).default({}),
   }),
   setting: z.looseObject({ key: z.string().min(1), value: z.unknown() }),
+  /** A user-made widget (DECISIONS.md D-042). `type` stays a free string so types added by a newer app survive. */
+  widget: z.looseObject({
+    name: z.string().min(1),
+    type: z.string().min(1),
+    size: z.enum(["small", "medium", "large"]).default("medium"),
+    config: z.record(z.string(), z.unknown()).default({}),
+    order: z.number().optional(),
+  }),
   conflict_copy: z.looseObject({
     kind: z.string(),
     recordId: id,

@@ -1,6 +1,6 @@
 # LifeOS — Product spec
 
-Status: **Phase 0 approved 2026-12-18.** Nothing in this document is built yet.
+Status: **Phase 0 approved 2026-12-18. Phase 1 (foundation) in progress.** Updated 2026-12-18 with the owner's platform and widget requirements (§0.1, §2.6).
 
 ## 0. Product direction
 
@@ -8,15 +8,27 @@ LifeOS is built **for the owner first**: their goals, habits, problem tree, book
 
 So every feature is built as a generic primitive the user fills in, never as something tied to the owner's data. The owner's personal setup is just data loaded into their account (`DECISIONS.md` D-035 to D-038). Multi-user work that only matters for selling (onboarding for strangers, store listing, billing) waits for Phase 9.
 
+### 0.1 Platforms and widgets (owner, 2026-12-18)
+
+LifeOS runs everywhere:
+
+- as a **website**;
+- as a **computer app** on Windows and macOS;
+- as a **mobile app** on Android and iOS.
+
+Anything you track can become a **widget**: a tracker, today's to-do list, the schedule, a habit, a goal, the "what now?" card. You add it yourself in the app and place it on your phone's home screen or your computer desktop. Widgets are data you create, like everything else; nothing about them is hardcoded.
+
+**Priority order.** Your own devices come first: the OnePlus Nord CE3 (Android) and the Windows laptop. iOS and macOS share the same code from day one, but building and installing them needs Apple hardware or a paid Apple account, so they ship with the product phase (`DECISIONS.md` D-041 to D-045).
+
 Sources: the brief (`docs/private/brief.md`) and the brain dump (`docs/private/brain-dump.txt`), both kept out of git (see `DECISIONS.md` D-003). Every part of the brain dump is classified in [`EXTRACTION.md`](EXTRACTION.md).
 
 ## 1. Who it's for and what "done" feels like
 
-One person, on an Android or iOS phone and a Windows laptop, moving from final-year student to Data Engineer. Many goals, habits, skills and resources scattered across their head, screenshots and notes; they forget them, struggle to start, and lose time to Instagram.
+One person, on an Android phone (OnePlus Nord CE3) and a Windows laptop (later: anyone, on Android, iOS, Windows, macOS or the web), moving from final-year student to Data Engineer. Many goals, habits, skills and resources scattered across their head, screenshots and notes; they forget them, struggle to start, and lose time to Instagram.
 
 LifeOS succeeds when, on an ordinary day, they:
 
-1. glance at the home-screen widget or the Today screen and know **what to do now**,
+1. glance at a widget (phone home screen or computer desktop) or the Today screen and know **what to do now**,
 2. log things in **one tap** (instant, even offline),
 3. press **"I can't start"** or **"I want to scroll"** instead of drifting, and
 4. **watch progress roll up** from one finished concept to "Get a Data Engineer job".
@@ -32,9 +44,10 @@ Phase numbers refer to section 6. "Brief" = the build prompt; "Dump" = the brain
 | ID | Requirement | Source | Phase | Acceptance check |
 |---|---|---|---|---|
 | R-01 | Single source of truth for habits, goals, tasks, trackers, learning, resources, journal, finance and planning tools | Brief NN1, Dump | 1 | All of these live in one local database and one sync scope |
-| R-02 | One codebase for Android, iOS and web; phone and laptop stay in sync | Brief NN2, Dump | 1 | A change on the phone appears on the laptop after sync, and vice versa |
+| R-02 | One codebase for Android, iOS, web and desktop (Windows, macOS); every device stays in sync | Brief NN2, Dump, owner 2026-12-18 | 1 (web, Android), 5 (desktop), 9 (iOS, macOS) | A change on the phone appears on the laptop after sync, and vice versa |
+| R-10 | Works as a website, an installable computer app (Windows, macOS) and a mobile app (Android, iOS) | Owner 2026-12-18 | 1, 5, 9 | Each target installs and opens on the owner's data |
 | R-03 | Offline-first: every log and edit works with no network; local data is never lost | Brief NN2 | 1 | Airplane-mode test: log 20 items, reconnect, all 20 reach the other device |
-| R-04 | Everything editable in the UI — habits, goals, sections, trackers, timer sequences, quotes, journal templates, budget buckets, widget pages, library items — with no code changes | Brief NN3, Dump ("I don't want it hardcoded") | 1–8 | Each entity type has create / rename / reorder / delete in the app |
+| R-04 | Everything editable in the UI — habits, goals, sections, trackers, timer sequences, quotes, journal templates, budget buckets, widgets, widget pages, library items — with no code changes | Brief NN3, Dump ("I don't want it hardcoded") | 1–8 | Each entity type has create / rename / reorder / delete in the app |
 | R-05 | Full JSON export and import of all data and config | Brief NN3 | 1 | Export → wipe → import reproduces identical data (round-trip test) |
 | R-06 | Zero ongoing cost, free tiers only, no AI subscription, no LLM calls | Brief NN4, Dump ("what if I don't have premium") | all | No paid service or LLM API in the dependency list or runtime |
 | R-07 | Fast: logging a habit feels instant (< 100 ms to visual confirmation) | Brief NN5, Dump ("very, very efficient") | 2, 8 | Measured on the phone in a release build |
@@ -103,7 +116,32 @@ Phase numbers refer to section 6. "Brief" = the build prompt; "Dump" = the brain
 | S-01 | Speaking drill: random topic from a bundled, editable list of 300+ topics; 60/120 s timer; optional local audio recording; self-rating on fluency, filler words and structure | Brief, Dump | 4 |
 | I-01 | Inbox: one text field anywhere; triage into any type later | Brief | 2 |
 
-### 2.6 Widget
+### 2.6 Widgets
+
+Widgets are user-made: you pick what a widget shows, and the same widget can be placed on the phone home screen, the computer desktop or the website's widget window.
+
+**Built early (2026-12-18), ahead of Phase 2:**
+
+- the widget engine (8 types);
+- the **Widgets** screen: quick-start suggestions, editor with live preview, reorder, delete;
+- taps that work inside the previews;
+- web **Pop out** and **Keep on top** windows;
+- "Hide private areas".
+
+Still to come: the Android home-screen widget and desktop-pinned windows (Phase 5), iOS (Phase 9).
+
+| ID | Requirement | Source | Phase |
+|---|---|---|---|
+| WG-01 | **Any tracked thing can be a widget.** Types: today's habits (all, a section, a routine or hand-picked), habit grid, any tracker (value vs target, quick-add buttons, last 7 days), to-do (today / Top 3 / inbox), today's schedule (timed items with a "now" line), goal progress (a node and its children), "what now?", quote of the day, journal book (W-01–W-05) | Owner 2026-12-18 | 2 (engine + in-app), 5 (home screen / desktop) |
+| WG-02 | Create, edit, reorder and delete widgets in the app (**Widgets** screen), with a live preview at each size (small, medium, large); "Make a widget" on any habit, tracker, goal or list | Owner 2026-12-18 | 2 |
+| WG-03 | Interactive where the platform allows: tick a habit or to-do, +250 ml, open the app at the right screen | Owner, Brief | 2 (in-app, web), 5 (Android, desktop), 9 (iOS 17+) |
+| WG-04 | **Phone home screen:** the Android widget picker offers LifeOS sizes; after placing one you choose which of your widgets it shows. iOS: the same through WidgetKit | Owner | 5 (Android), 9 (iOS) |
+| WG-05 | **Computer desktop:** the desktop app opens any widget as a small frameless window pinned to the desktop (stays below other windows, remembers position and size, starts with the computer) | Owner | 5 |
+| WG-06 | **Website:** any widget opens as a pop-out window, optionally always on top (Document Picture-in-Picture in Chrome/Edge) | Owner | 2 (built) |
+| WG-07 | Widgets update within a second of a change while the app is running, and at least every 30 minutes otherwise (Android) or on the system's schedule (iOS) | Owner | 5 |
+| WG-08 | Private areas show as "Private" in widgets when "hide sensitive areas" is on | Brief NN7 | 2 |
+
+**The journal-book widget** (one widget type, from the brief):
 
 | ID | Requirement | Source | Phase |
 |---|---|---|---|
@@ -173,7 +211,10 @@ Navigation: bottom tabs on the phone (Today, Goals, Habits, Focus, More), sideba
 |---|---|
 | Android home-screen widgets can't do real swipe gestures | Page arrows and sticky-note tabs; tap-to-toggle cells |
 | iOS widgets don't scroll; interactive only through buttons, iOS 17+ | Same arrows/tabs as buttons; toggles through App Intents |
-| An iOS widget build needs a paid Apple Developer account (US$99/yr) and a Mac or a cloud build — this conflicts with zero cost | On an iPhone without that account: the installable web app (PWA), no native widget |
+| iOS and macOS builds need Apple tooling: a Mac with Xcode, or a cloud build (Expo EAS free tier) plus a paid Apple Developer account (US$99/yr) to install on devices or publish. That conflicts with zero cost | Code stays iOS/macOS-ready from day one; the builds ship in the product phase. Until then an iPhone/Mac uses the website or installed web app (no native widget) |
+| Computer "desktop widgets" aren't one standard. Windows 11's Widgets board and macOS's desktop widgets each need their own native extension | The LifeOS desktop app draws its own widget windows: frameless, pinned below other windows, starting with the computer. Same look on Windows and macOS. Native macOS WidgetKit desktop widgets can come with the iOS build |
+| On the website, only one browser tab can open the local database at a time | A second tab offers "Use LifeOS here", which moves it there. Pop-out widget windows don't need the database: they render what the open tab sends them |
+| Unsigned desktop apps show a warning on first install (Windows SmartScreen, macOS Gatekeeper) | Fine for personal use ("More info → Run anyway"). Code-signing certificates are a product-phase cost |
 | No push server means laptop notifications fire only while the web app is open | The phone is the reminder device; the laptop shows in-app nudges |
 | LifeOS can't detect or block Instagram | The "I want to scroll" button and widget tile are the intervention; pair them with your phone's built-in app timer for Instagram (Digital Wellbeing / Screen Time) |
 | Browsers can evict web storage | Request persistent storage, keep the phone and Supabase as additional copies, and auto-export a weekly JSON backup |
@@ -182,7 +223,7 @@ Navigation: bottom tabs on the phone (Today, Goals, Habits, Focus, More), sideba
 
 ## 5. Non-goals
 
-No bank/broker APIs. No LLM or AI calls. No push server. No social features or sharing. No multi-user accounts (the architecture stays clean enough to add them later). No medical, dosing or investment advice. No calendar sync, step-counter integration or app blocking unless asked later.
+No bank/broker APIs. No LLM or AI calls. No push server. No social features or sharing. No multi-user onboarding before Phase 9 (the architecture is multi-user-ready now). No medical, dosing or investment advice. No calendar sync, step-counter integration or app blocking unless asked later.
 
 ## 6. Phases
 
@@ -193,17 +234,17 @@ Each phase ends with typecheck, lint and tests passing, a short summary, a commi
 | 0 Discovery | This spec, extraction, seed preview, architecture, decisions, CLAUDE.md | You approve, answer the questions |
 | 1 Foundation | Repo, tooling, CI, schema + migrations, repository layer, in-memory store, sync, auth, seed loader, export/import | Tests for rollup, adherence, sync merge, migrations, export round-trip; app boots on phone and laptop with seeded data |
 | **1.5 Early slice** (confirmed) | Vision board + 13 year-end prompts (journal template runner) | Usable on phone and laptop by **~26 Dec 2026** |
-| 2 Core loop | Today, Goals tree, Habits (incl. programs), Inbox | Log a habit offline in < 100 ms; finishing a concept moves every ancestor's bar |
+| 2 Core loop | Today, Goals tree, Habits (incl. programs), Inbox, **widget engine + Widgets screen + web pop-out widgets** | Log a habit offline in < 100 ms; finishing a concept moves every ancestor's bar; any habit/tracker/to-do/goal can be made into a widget and used in a pop-out window |
 | 3 | Trackers, Routines/Sunday reset, Focus timer, Notifications, Quotes/Playbook | |
 | 4 | Journal, Library (+ spaced repetition), Speaking drill, Anti-scroll | |
-| 5 | Widget for your phone OS + in-app Journal mode | |
+| 5 | **Android home-screen widgets** (every widget type, incl. the journal book) + **desktop app for Windows** (Tauri) with desktop widget windows, tray, start-with-computer, quick-capture shortcut + in-app Journal mode | Your widgets on the Nord CE3 home screen and the laptop desktop, interactive |
 | 6 | Finance | |
 | 7 | Ikigai, Mandala, Problem tree, Year in review | |
 | 8 | Polish: performance, accessibility, empty states, onboarding, release builds, README | |
-| 9 Productization (later) | Onboarding for new users (start blank, or from a starter kit), account deletion, content licensing review, app name, Play Store listing, commercial hosting/backend tiers, analytics with consent, billing if any | Only after the owner's version is in daily use |
+| 9 Productization (later) | **iOS app + iOS widgets (WidgetKit), macOS desktop app build (+ native macOS widgets)**, onboarding for new users (start blank, or from a starter kit), account deletion, content licensing review, app name, store listings (Play Store, App Store, Microsoft Store), code signing, commercial hosting/backend tiers, analytics with consent, billing if any | Only after the owner's version is in daily use |
 
 Why the slice moves: the brief says to ship the vision board and year-end prompts right after Phase 2 if Phase 7 won't land by ~28 Dec. Today is 18 Dec, so Phase 7 won't. Phase 2 is also big, and both features only need the Phase 1 foundation, so they land right after Phase 1.
 
 ## 7. Answers recorded
 
-Phone: OnePlus Nord CE3 (Android, OxygenOS) → Android widget only. Code: the existing GitHub repo `uthrahh/Luma`. Early slice: yes. Notion Books: imported. Extra encryption: not chosen → database rules + app lock (recommended default). Details in `DECISIONS.md` D-030 to D-034.
+Phone: OnePlus Nord CE3 (Android, OxygenOS) → Android first; iOS/macOS follow in the product phase (D-041). Code: the existing GitHub repo `uthrahh/Luma`. Early slice: yes. Notion Books: imported. Extra encryption: not chosen → database rules + app lock (recommended default). Details in `DECISIONS.md` D-030 to D-034.

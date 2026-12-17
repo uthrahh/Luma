@@ -6,3 +6,4 @@ export * from "./habits";
 export * from "./metrics";
 export * from "./rollup";
 export * from "./now";
+export * from "./widgets";

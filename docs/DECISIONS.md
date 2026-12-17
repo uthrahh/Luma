@@ -33,7 +33,7 @@ Small decisions are made and logged here; expensive-to-reverse ones wait for the
 | D-027 | Reminders seeded off, max 6/day, quiet hours | Accepted |
 | D-028 | Vision-board images sync compressed; recordings stay local | Accepted |
 | D-029 | Commit messages carry no AI co-author trailers | Accepted |
-| D-030 | Android only (OnePlus Nord CE3); no iOS widget for now | Accepted |
+| D-030 | Android first (OnePlus Nord CE3) | Accepted (amended by D-041) |
 | D-031 | Code in `uthrahh/Luma`; Supabase project still to choose | Accepted / Open |
 | D-032 | Early slice right after Phase 1 | Accepted |
 | D-033 | Database rules + app lock; no extra encryption | Accepted (default) |
@@ -44,6 +44,11 @@ Small decisions are made and logged here; expensive-to-reverse ones wait for the
 | D-038 | Things to settle before selling | Noted for Phase 9 |
 | D-039 | OxygenOS battery-optimisation guidance | Accepted |
 | D-040 | One generic record store instead of per-entity tables; no Drizzle | Accepted |
+| D-041 | Targets: web, Windows/macOS app, Android, iOS; owner's devices first | Accepted |
+| D-042 | Widgets are user-made definitions rendered from platform-neutral snapshots | Accepted |
+| D-043 | Desktop app = Tauri 2 shell around the web build, native SQLite | Accepted (spike before desktop work) |
+| D-044 | iOS/macOS builds wait for Apple tooling (product phase) | Accepted |
+| D-045 | Web: one tab owns the database; "Use here" hands it over | Accepted |
 
 ---
 
@@ -186,11 +191,11 @@ Vision-board images sync to a private Supabase Storage bucket as compressed copi
 
 You asked for Claude not to appear as a contributor. Commit messages and PR descriptions carry no AI co-author trailers. This is also in `CLAUDE.md`.
 
-### D-030 Android only — Accepted
+### D-030 Android first — Accepted (amended by D-041)
 
 The phone is a OnePlus Nord CE3. It launched on Android 13 and has had OS updates since; **Settings → About device** shows the exact version. The widget work targets Android via `react-native-android-widget`, which needs Android 8+; the snapshot/tap design works on any recent version.
 
-The iOS widget (`ARCHITECTURE.md` 9.3) stays designed but unbuilt. It matters again only for other users in Phase 9.
+iOS and macOS are targets too (D-041), but they build in the product phase (D-044).
 
 ### D-031 Repo and Supabase — Accepted / Open
 
@@ -272,4 +277,63 @@ Why:
 Drizzle is dropped: with one table it adds a dependency and a code-generation step for no benefit.
 
 If a log kind grows large (years of habit logs), an indexed `day` column and windowed loading can be added in a normal, tested migration.
+
+### D-041 Platform targets — Accepted
+
+The owner, 2026-12-18: LifeOS must work as a website, a computer app (Windows, macOS) and a mobile app (Android, iOS), and become a product later. The owner's own tracker comes first.
+
+| Target | How | When |
+|---|---|---|
+| Website | Expo web (installable as a web app) | Now |
+| Android | Expo app, local Gradle build | Phase 1 |
+| Windows | Tauri desktop app (D-043) | Phase 5 |
+| iOS | Same Expo app | Phase 9 (D-044) |
+| macOS | Same Tauri app built on a Mac, plus WidgetKit | Phase 9 (D-044) |
+
+Nothing Android-only goes into shared code. Platform features (widgets, notifications, file access) sit behind adapters with an iOS/desktop plan written down before they're built.
+
+### D-042 Widgets are user data — Accepted
+
+"Anything I should be able to add as a widget" means widgets are a record kind the user creates (`widget`: type + size + what it shows), not a fixed list of screens.
+
+- A pure function turns a definition into a **snapshot** made of 7 generic block kinds (checklist, metric, progress, grid, timeline, text, pages).
+- Each platform draws the blocks once. Adding a widget type means composing existing blocks; it doesn't require new native code on four platforms.
+- Taps become actions applied by the same code the app uses, so a widget tap and an in-app tap produce identical data.
+- The brief's journal-page widget becomes one type, `journal_book`, whose pages are the existing `widget_page` records.
+
+### D-043 Desktop app: Tauri 2 — Accepted (spike before desktop work)
+
+| Option | For | Against |
+|---|---|---|
+| **Tauri 2** | ~10 MB installer, low memory (widget windows stay open all day), native SQLite plugin, `alwaysOnBottom` / transparent / frameless windows, autostart and global-shortcut plugins, Windows + macOS + Linux | Needs the Rust toolchain and C++ build tools to build; system webview differences (WebView2 vs WKWebView) |
+| Electron | Pure JavaScript, one Chromium everywhere | 100+ MB installer, roughly 50–100 MB of RAM per widget window |
+| Installed web app only | Zero extra code | Can't pin windows to the desktop, can't start with the computer, no tray |
+
+**Choice:** Tauri 2, wrapping the same web build.
+
+- Storage goes through `@tauri-apps/plugin-sql` behind the existing `SqlDriver` interface. The data layer doesn't change and the single-tab OPFS limit (D-045) doesn't apply.
+- Widget windows render snapshots sent by the main window, so there's one store.
+- If the spike fails (toolchain, `alwaysOnBottom` on Windows 11), fall back to Electron with the same structure.
+
+### D-044 iOS and macOS in the product phase — Accepted
+
+Building iOS/macOS apps needs either a Mac with Xcode or an Expo EAS cloud build. Installing on an iPhone, or publishing, needs the Apple Developer Program (US$99/yr). That breaks "zero cost" for a personal tool, and the owner uses Android + Windows.
+
+So the code stays iOS/macOS-ready:
+
+- no Android-only APIs in shared code;
+- the WidgetKit design is in `ARCHITECTURE.md` 9.6;
+- `bundleIdentifier` is set.
+
+The builds happen when the product phase begins and the account cost is justified. Until then an iPhone or Mac uses the website.
+
+### D-045 Web: one tab owns the database — Accepted
+
+OPFS allows one open handle per database file, so a second tab failed with "Access Handles cannot be created" (found while testing on 2026-12-18).
+
+The tab holding the Web Lock `lifeos-db` owns the database. Other tabs show "LifeOS is open in another tab" with a **Use LifeOS here** button. It asks the owner over `BroadcastChannel` to hand over.
+
+The owner finishes pending writes and reloads. Tested: closing the connection alone doesn't free the OPFS handles, because the worker keeps them; unloading does. The new tab then takes the lock and retries opening briefly.
+
+Pop-out widget windows never open the database; they render snapshots from the owning tab. Native apps and the desktop app aren't affected.
 
