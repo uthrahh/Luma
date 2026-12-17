@@ -20,10 +20,7 @@
       "tab": "#A9C4F5",
       "config": {
         "days": 14,
-        "hourRange": [
-          18,
-          12
-        ]
+        "hourRange": [18, 12]
       }
     },
     {

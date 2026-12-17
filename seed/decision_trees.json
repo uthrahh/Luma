@@ -8,16 +8,40 @@
       "area": "finance",
       "root": "need",
       "nodes": {
-        "need": { "question": "Do you need it?", "options": [{ "label": "No", "outcome": "dont-buy" }, { "label": "Yes", "next": "really" }] },
-        "really": { "question": "Really?", "options": [{ "label": "No", "outcome": "dont-buy" }, { "label": "Yes", "next": "yesterday" }] },
+        "need": {
+          "question": "Do you need it?",
+          "options": [
+            { "label": "No", "outcome": "dont-buy" },
+            { "label": "Yes", "next": "really" }
+          ]
+        },
+        "really": {
+          "question": "Really?",
+          "options": [
+            { "label": "No", "outcome": "dont-buy" },
+            { "label": "Yes", "next": "yesterday" }
+          ]
+        },
         "yesterday": {
           "question": "Did you need it yesterday?",
-          "options": [{ "label": "No", "outcome": "wait-30" }, { "label": "Yes", "next": "borrow" }]
+          "options": [
+            { "label": "No", "outcome": "wait-30" },
+            { "label": "Yes", "next": "borrow" }
+          ]
         },
-        "borrow": { "question": "Can you borrow or rent it?", "options": [{ "label": "Yes", "outcome": "borrow" }, { "label": "No", "next": "maintain" }] },
+        "borrow": {
+          "question": "Can you borrow or rent it?",
+          "options": [
+            { "label": "Yes", "outcome": "borrow" },
+            { "label": "No", "next": "maintain" }
+          ]
+        },
         "maintain": {
           "question": "Do you want to maintain it?",
-          "options": [{ "label": "No", "outcome": "dont-buy" }, { "label": "Yes", "outcome": "buy" }]
+          "options": [
+            { "label": "No", "outcome": "dont-buy" },
+            { "label": "Yes", "outcome": "buy" }
+          ]
         }
       },
       "outcomes": {

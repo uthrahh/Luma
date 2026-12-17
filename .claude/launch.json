@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "lifeos-web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "apps/app", "run", "web", "--", "--port", "8081"],
+      "port": 8081
+    },
+    {
+      "name": "lifeos-dist",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["scripts/serve-dist.mjs", "8090"],
+      "port": 8090
+    }
+  ]
+}

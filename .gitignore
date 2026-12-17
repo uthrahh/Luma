@@ -27,3 +27,11 @@ ios/
 Thumbs.db
 .vscode/*
 !.vscode/extensions.json
+
+# Personal setup pack built by `npm run setup:pack` (private)
+lifeos-personal-setup.json
+
+# Expo
+apps/app/dist/
+apps/app/.expo/
+apps/app/expo-env.d.ts

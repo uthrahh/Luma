@@ -7,29 +7,81 @@
     { "key": "affirmations", "name": "Affirmations", "kind": "affirmation" }
   ],
   "quotes": [
-    { "key": "m01", "collection": "motivation-10", "text": "You will get everything you want out of life when you develop a very low tolerance for misalignment." },
-    { "key": "m02", "collection": "motivation-10", "text": "If the best version of you wouldn't do it, you don't do it either." },
-    { "key": "m03", "collection": "motivation-10", "text": "People far dumber than you have already achieved everything you want." },
-    { "key": "m04", "collection": "motivation-10", "text": "If you can get out of bed after 2 hours of sleep for your job, you can get out of bed after 2 hours of sleep for your dreams." },
+    {
+      "key": "m01",
+      "collection": "motivation-10",
+      "text": "You will get everything you want out of life when you develop a very low tolerance for misalignment."
+    },
+    {
+      "key": "m02",
+      "collection": "motivation-10",
+      "text": "If the best version of you wouldn't do it, you don't do it either."
+    },
+    {
+      "key": "m03",
+      "collection": "motivation-10",
+      "text": "People far dumber than you have already achieved everything you want."
+    },
+    {
+      "key": "m04",
+      "collection": "motivation-10",
+      "text": "If you can get out of bed after 2 hours of sleep for your job, you can get out of bed after 2 hours of sleep for your dreams."
+    },
     { "key": "m05", "collection": "motivation-10", "text": "Your progress depends on messy action, never perfection." },
-    { "key": "m06", "collection": "motivation-10", "text": "If you cannot go a single day without thinking about it, do not go a single day without working towards it." },
+    {
+      "key": "m06",
+      "collection": "motivation-10",
+      "text": "If you cannot go a single day without thinking about it, do not go a single day without working towards it."
+    },
     { "key": "m07", "collection": "motivation-10", "text": "Life rewards action, not potential or intelligence." },
-    { "key": "m08", "collection": "motivation-10", "text": "More often than not, you don't have a skill or a talent issue. You have an audacity problem." },
+    {
+      "key": "m08",
+      "collection": "motivation-10",
+      "text": "More often than not, you don't have a skill or a talent issue. You have an audacity problem."
+    },
     { "key": "m09", "collection": "motivation-10", "text": "You can feel like shit and still perform at your best." },
-    { "key": "m10", "collection": "motivation-10", "text": "You will get everything you ask for in life when you accept that you're not going to like everything you have to do to get it." },
+    {
+      "key": "m10",
+      "collection": "motivation-10",
+      "text": "You will get everything you ask for in life when you accept that you're not going to like everything you have to do to get it."
+    },
 
     { "key": "t01", "collection": "mantras", "text": "The courage arrives with the action, not before it." },
     { "key": "t02", "collection": "mantras", "text": "Momentum usually comes after you begin." },
-    { "key": "t03", "collection": "mantras", "text": "Just start. Don't think about the whole workout — do the first step. Don't think about finishing the book — read one page." },
+    {
+      "key": "t03",
+      "collection": "mantras",
+      "text": "Just start. Don't think about the whole workout — do the first step. Don't think about finishing the book — read one page."
+    },
     { "key": "t04", "collection": "mantras", "text": "Stop relying on motivation. Make good habits easier." },
-    { "key": "t05", "collection": "mantras", "text": "Raise your standards: how you dress, how you train, how you speak to people, how you keep your space." },
+    {
+      "key": "t05",
+      "collection": "mantras",
+      "text": "Raise your standards: how you dress, how you train, how you speak to people, how you keep your space."
+    },
     { "key": "t06", "collection": "mantras", "text": "Sometimes jealousy is just showing you where you want to go." },
-    { "key": "t07", "collection": "mantras", "text": "Law of 100: whatever you set yourself to do, do it at least 100 times before you even think about stopping." },
+    {
+      "key": "t07",
+      "collection": "mantras",
+      "text": "Law of 100: whatever you set yourself to do, do it at least 100 times before you even think about stopping."
+    },
     { "key": "t08", "collection": "mantras", "text": "Take the risk. If it works, happiness. If it doesn't, wisdom." },
-    { "key": "t09", "collection": "mantras", "text": "If you try, either you succeed or you learn. If you don't try, you wonder what if." },
+    {
+      "key": "t09",
+      "collection": "mantras",
+      "text": "If you try, either you succeed or you learn. If you don't try, you wonder what if."
+    },
     { "key": "t10", "collection": "mantras", "text": "Enjoy the process to enjoy the results." },
-    { "key": "t11", "collection": "mantras", "text": "You can't always have a good day, but you can always face a bad day with a good attitude." },
-    { "key": "t12", "collection": "mantras", "text": "2027 has 365 days, just like any other year. Don't waste this one." },
+    {
+      "key": "t11",
+      "collection": "mantras",
+      "text": "You can't always have a good day, but you can always face a bad day with a good attitude."
+    },
+    {
+      "key": "t12",
+      "collection": "mantras",
+      "text": "2027 has 365 days, just like any other year. Don't waste this one."
+    },
 
     { "key": "a01", "collection": "affirmations", "text": "I have the power to change my story." },
     { "key": "a02", "collection": "affirmations", "text": "I am learning and growing every day." },

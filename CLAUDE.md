@@ -4,7 +4,16 @@ A personal, offline-first life planner for one user: phone (Expo, Android/iOS) +
 
 ## Status
 
-Phase 0 approved (2026-12-18). Phase 1 (foundation) next, then the 1.5 early slice (vision board + 13 year-end prompts, target ~26 Dec).
+Phase 1 (foundation) in progress since 2026-12-18. Done and tested:
+- domain logic;
+- record store, migrations, seed loader, export/import, sync engine (fake-server tests) and Supabase SQL;
+- web app shell: Today, Goals, Settings.
+
+Still to do for Phase 1:
+- Android build (needs Node 22);
+- live sync, once a Supabase project is chosen (D-031).
+
+Then the 1.5 early slice: vision board + 13 year-end prompts, target ~26 Dec.
 
 ## Product direction
 
@@ -43,29 +52,30 @@ Built for the owner first (their phone: OnePlus Nord CE3, Android; their laptop:
   - No React, no IO, no `Date.now()` inside functions; pass `today`/`now` in.
   - All business rules live here and are unit-tested: rollup, adherence, streaks, schedules, programs, spaced repetition, finance maths, reminder policy, "now" picker.
 - `packages/data`:
-  - Drizzle schema, SQL migrations, repositories, sync engine, seed loader, export/import.
+  - Record store, record kinds (Zod), SQL migrations, sync engine, seed loader, export/import (D-040).
   - Talks to SQLite only through the injected driver interface, so tests run in Node.
 - `apps/app`:
-  - Components are presentational; containers in `src/features/*` call store actions and selectors.
-  - **No business logic in components.**
-  - Store slices are thin wrappers that call `domain` and `data`.
+  - Routes live in `src/app/` (Expo Router).
+  - `src/lib/` holds the store context (`useRecords`, `useDerived`), view-model selectors (`today.ts`) and platform helpers (`files.ts`, `sqlite-driver.ts`).
+  - `src/ui/` holds presentational components and the theme.
+  - **No business logic in components.** Selectors call `domain`; writes go through `RecordStore`.
 - Platform-specific code (notifications, app lock, file system, widget) lives behind adapters in `apps/app/src/platform/`.
 
 ## Data conventions
 
 | Thing | Convention |
 |---|---|
-| Ids | UUID text. v4 for user rows; **v5 deterministic** for seed rows (`seed:<userId>:<file>:<key>`), daily habit logs (`habit_log:<habit_id>:<day>`) and day plans (`day_plan:<day>`) |
+| Ids | UUID text. v4 for user rows; **v5 deterministic** for seed rows (`seed:<kind>:<key>`; server primary key is `(user_id, id)`), daily habit logs (`habit_log:<habit_id>:<day>`) and day plans (`day_plan:<day>`) |
 | Timestamps | `created_at`, `updated_at` as integer ms UTC; `updated_at` from the hybrid logical clock |
 | Deletes | `deleted_at` (soft) on every synced table |
 | Calendar days | local `YYYY-MM-DD` strings, never timestamps |
 | Weekdays | ISO 1 = Monday … 7 = Sunday |
 | Money | integer paise (₹1 = 100) |
 | JSON columns | validated with Zod on read and write |
-| Table/column names | `snake_case` in SQL; `camelCase` in TypeScript (Drizzle maps them) |
+| Table/column names | `snake_case` in SQL; `camelCase` in TypeScript and inside record `data` JSON |
 | Seed files | `"$seed": "lifeos/v0"`, items keyed by `key`, references by key |
 
-## Commands (available from Phase 1)
+## Commands
 
 ```bash
 npm install                 # once, at the repo root
@@ -73,9 +83,16 @@ npm run dev                 # Expo dev server (press w for web, a for Android)
 npm run typecheck           # tsc --noEmit across workspaces
 npm run lint                # ESLint + Prettier check
 npm test                    # Vitest (domain + data)
-npm run build:web           # static web build for Vercel
-npm run build:android       # release APK via local Gradle (needs ANDROID_HOME, see below)
+npm run build:web           # static web build → apps/app/dist (Vercel uses vercel.json)
+node scripts/serve-dist.mjs # serve that build on :8090 with production headers
+npm run setup:pack          # pack seed/private → lifeos-personal-setup.json (git-ignored) for Settings → Import
 ```
+
+Notes:
+
+- **Node ≥ 22.13** is required by Expo SDK 58 / React Native 0.88. The dev server and tests run on Node 20 with a warning, but native builds need 22.
+- **Expo changes every SDK.** Check the installed `expo` major version and read the matching versioned docs (or the `skills/` folders inside `node_modules/expo-*`) before using an Expo API from memory. Install Expo packages with `npx expo install` inside `apps/app`.
+- Web SQLite needs cross-origin isolation. `apps/app/metro.config.js` adds the headers to every dev-server response (the HTML page included); `vercel.json` and `scripts/serve-dist.mjs` do the same in production.
 
 Android SDK: `C:\Users\uthra\android-dev\android-sdk` (not on the global `ANDROID_HOME`; the build script sets it). JDK 21 is installed.
 
@@ -96,12 +113,13 @@ Android SDK: `C:\Users\uthra\android-dev\android-sdk` (not on the global `ANDROI
 - Commit and push at the end of every task once a remote exists.
 - Never commit secrets (`.env`, keystores). Only the Supabase URL and anon key belong in the app.
 
-## Folder structure (target)
+## Folder structure
 
 ```
-apps/app/                 Expo app — app/ (routes), src/{components,features,store,platform,widget}, targets/ (iOS widget)
+apps/app/                 Expo app — src/app (routes), src/lib (store, selectors, platform), src/ui (components)
 packages/domain/          pure business logic + tests
-packages/data/            schema, migrations, repositories, sync, seed, export + tests
+packages/data/            record store, kinds, migrations, sync, seed, export + tests (sql.js in Node)
+scripts/                  setup-pack.mjs, serve-dist.mjs
 seed/  seed/private/      seed JSON (private part git-ignored)
 supabase/                 SQL migrations, RLS, sync functions
 docs/  docs/private/      spec & design docs (private part git-ignored)

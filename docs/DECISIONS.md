@@ -1,23 +1,23 @@
 # Decisions
 
-Small decisions are made and logged here; expensive-to-reverse ones wait for the owner. Status: **Accepted** (decided), **Proposed** (needs your OK with Phase 0), **Open** (waiting on your answer).
+Small decisions are made and logged here; expensive-to-reverse ones wait for the owner. Status: **Accepted** (decided), **Superseded** (replaced by a later decision), **Open** (waiting on your answer). Phase 0 was approved on 2026-12-18, so every former "Proposed" item is now Accepted.
 
 | ID | Decision | Status |
 |---|---|---|
 | D-001 | LifeOS replaces Luma in the existing `uthrahh/Luma` repo; Luma's code stays in history | Accepted |
 | D-002 | Expo SDK 58 + React Native + Expo Router + TypeScript strict | Accepted (from brief) |
 | D-003 | Personal files are never committed (the repo is public) | Accepted |
-| D-004 | Web storage: expo-sqlite WASM + OPFS, not IndexedDB | Proposed |
-| D-005 | Drizzle ORM + checked-in SQL migrations | Accepted |
-| D-006 | In-memory store as the read model | Proposed |
-| D-007 | Custom outbox + last-write-wins sync, not PowerSync/ElectricSQL | Proposed |
+| D-004 | Web storage: expo-sqlite WASM + OPFS, not IndexedDB | Accepted |
+| D-005 | Drizzle ORM + checked-in SQL migrations | Superseded by D-040 |
+| D-006 | In-memory store as the read model | Accepted |
+| D-007 | Custom outbox + last-write-wins sync, not PowerSync/ElectricSQL | Accepted |
 | D-008 | Deterministic UUID v5 ids for seed rows and per-day rows | Accepted |
 | D-009 | Metric logs are append-only | Accepted |
 | D-010 | Conflict copies for long text | Accepted |
-| D-011 | The problem tree reuses the goal-tree table | Accepted |
+| D-011 | One tree engine for goals and problems | Accepted (amended by D-040) |
 | D-012 | Routines reference habits; checklists are habit steps | Accepted |
-| D-013 | No account needed to use the app; sign in only to sync | Proposed |
-| D-014 | New Supabase project + keep-alive | Proposed |
+| D-013 | No account needed to use the app; sign in only to sync | Accepted |
+| D-014 | New Supabase project + keep-alive | Accepted |
 | D-015 | Custom SVG charts instead of victory-native | Accepted |
 | D-016 | npm workspaces monorepo: `apps/app`, `packages/domain`, `packages/data` | Accepted |
 | D-017 | Vitest for logic; Maestro end-to-end runs locally, not in CI | Accepted |
@@ -31,7 +31,7 @@ Small decisions are made and logged here; expensive-to-reverse ones wait for the
 | D-025 | Habit adherence window = 28 days | Accepted |
 | D-026 | "Never miss twice" streak rule | Accepted |
 | D-027 | Reminders seeded off, max 6/day, quiet hours | Accepted |
-| D-028 | Vision-board images sync compressed; recordings stay local | Proposed |
+| D-028 | Vision-board images sync compressed; recordings stay local | Accepted |
 | D-029 | Commit messages carry no AI co-author trailers | Accepted |
 | D-030 | Android only (OnePlus Nord CE3); no iOS widget for now | Accepted |
 | D-031 | Code in `uthrahh/Luma`; Supabase project still to choose | Accepted / Open |
@@ -43,6 +43,7 @@ Small decisions are made and logged here; expensive-to-reverse ones wait for the
 | D-037 | Starter kit (bundled) vs personal setup (imported at runtime) | Accepted |
 | D-038 | Things to settle before selling | Noted for Phase 9 |
 | D-039 | OxygenOS battery-optimisation guidance | Accepted |
+| D-040 | One generic record store instead of per-entity tables; no Drizzle | Accepted |
 
 ---
 
@@ -65,7 +66,7 @@ The repo is **public**. These stay git-ignored permanently:
 
 They describe health, relationships and money. Your personal setup reaches your account at runtime (D-037), never through git or an app bundle. If you ever make the repo private, nothing needs to change.
 
-### D-004 Web storage: expo-sqlite (WASM + OPFS) — Proposed
+### D-004 Web storage: expo-sqlite (WASM + OPFS) — Accepted
 
 The brief asked to evaluate expo-sqlite web against IndexedDB.
 
@@ -76,7 +77,7 @@ The brief asked to evaluate expo-sqlite web against IndexedDB.
 
 **Choice:** expo-sqlite web. The repository layer sits on an injected driver interface, so if the WASM build disappoints in the Phase 1 spike, an IndexedDB-backed driver can replace it without touching features.
 
-### D-006 In-memory read model — Proposed
+### D-006 In-memory read model — Accepted
 
 A single user's data is small: about 25 habits × 365 days, plus a few thousand metric taps a year. All active data and the last 400 days of logs are hydrated into a Zustand store at start.
 
@@ -84,7 +85,7 @@ A single user's data is small: about 25 habits × 365 days, plus a few thousand 
 - SQLite is written behind, with the outbox written in the same transaction.
 - Older logs are queried on demand.
 
-### D-007 Custom sync over PowerSync/ElectricSQL — Proposed
+### D-007 Custom sync over PowerSync/ElectricSQL — Accepted
 
 There's one user, a modest number of rows, and every row can carry `updated_at`. That makes outbox + per-row last-write-wins + server sequence cursors small enough to own and fully test.
 
@@ -92,7 +93,7 @@ PowerSync and ElectricSQL solve harder multi-user problems, but they add a hoste
 
 ### D-008 Deterministic ids — Accepted
 
-UUID v5 from `seed:<file>:<key>`, `habit_log:<habit_id>:<day>` and `day_plan:<day>`. Two offline devices then converge instead of duplicating. Seeding is idempotent.
+UUID v5 from `seed:<kind>:<key>`, `habit_log:<habit_id>:<day>` and `day_plan:<day>`. Two offline devices then converge instead of duplicating. Seeding is idempotent.
 
 ### D-009 Append-only metric logs — Accepted
 
@@ -102,19 +103,19 @@ Each quick-add (+250 ml) is its own row, and daily totals are sums. Concurrent t
 
 Last-write-wins is per row. For rows with long user-written text (journal entries, node notes, library "what I learned"), the losing version is kept in `conflict_copy` and surfaced for review. This honours "never lose user data".
 
-### D-011 Problem tree = node table — Accepted
+### D-011 One tree engine — Accepted (amended by D-040)
 
-`node.tree` = `goal` | `problem`. One tree engine covers both: reparenting, collapse, ordering and progress. For problems, progress = resolved leaves / all leaves.
+Goals and problems are separate record kinds (`goal_node`, `problem_node`) with the same `parentId`/`status`/`weight` shape. One tree engine covers both: reparenting, collapse, ordering and progress. For problems, progress = resolved leaves / all leaves.
 
 ### D-012 Routines reference habits — Accepted
 
 Checklist-style things (Sunday reset, "set up tomorrow") are habits with `steps`. Finishing all steps counts as full credit; some steps count as the minimum. That keeps one logging and streak system.
 
-### D-013 Account optional — Accepted for the app, Proposed for sign-in method
+### D-013 Account optional — Accepted
 
 You can use the app immediately with no sign-in. Email + password through Supabase Auth turns on sync. Magic links were avoided because they caused repeated lock-outs on Luma.
 
-### D-014 Supabase project + keep-alive — Proposed
+### D-014 Supabase project + keep-alive — Accepted
 
 Create a new free project (`lifeos`) rather than reusing the paused `LifeTracker` project, which holds Luma's schema and data. A GitHub Actions workflow pings it every 3 days. Normal app use also keeps it awake. Pausing never blocks the app (`ARCHITECTURE.md` 5.6).
 
@@ -177,7 +178,7 @@ A single missed scheduled day doesn't break the chain; the UI says "missed once 
 
 All seeded reminders are off. Onboarding asks which to turn on. The default policy is at most 6 notifications a day, quiet hours 23:00–07:00, skip if already done or on track, and never repeat a dismissed reminder the same day.
 
-### D-028 Media — Proposed
+### D-028 Media — Accepted
 
 Vision-board images sync to a private Supabase Storage bucket as compressed copies (~1600 px JPEG), so the board shows on phone and laptop within the free 1 GB. Speaking-drill recordings stay on the device and are excluded from export by default.
 
@@ -252,3 +253,23 @@ None of this blocks the personal version; it's listed so it isn't forgotten:
 ### D-039 OxygenOS battery optimisation — Accepted
 
 OnePlus phones aggressively stop background work, which can delay local notifications and widget updates. First-run setup on Android will deep-link to the battery settings and ask you to allow background activity for LifeOS. This is documented in the README's phone section.
+
+### D-040 Generic record store; no Drizzle — Accepted
+
+Phase 1 replaced per-entity tables with one record store.
+
+- **On the device:** one `records` table (`id, kind, data JSON, created_at, updated_at, deleted_at, device_id, base_updated_at`) plus `outbox` and `meta`.
+- **On the server:** one `records` table keyed `(user_id, id)`.
+- **Types:** each kind's shape is a Zod schema in `packages/data/src/kinds.ts`. Schemas are "loose", so fields from a newer app version are kept, not stripped.
+
+Why:
+
+- **Fewer migrations.** About 27 kinds are planned. Adding one, or adding a field, needs no migration on either database. That removes the riskiest kind of change for a two-database system.
+- **One sync path.** Push, pull, last-write-wins and conflict copies are written and tested once for every kind.
+- **Complete export.** Export/import is "every record", so nothing can be left out by accident.
+- **No loss of speed.** Queries run against the in-memory read model (D-006), not SQL, so per-column SQL wasn't buying anything.
+
+Drizzle is dropped: with one table it adds a dependency and a code-generation step for no benefit.
+
+If a log kind grows large (years of habit logs), an indexed `day` column and windowed loading can be added in a normal, tested migration.
+

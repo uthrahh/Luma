@@ -50,5 +50,11 @@
       "options": { "phoneAwayPrompt": true, "keepAwake": true }
     }
   ],
-  "breakSuggestions": ["Drink a glass of water", "Stand up and stretch", "Walk around for 2 minutes", "Look out of a window", "Refill your bottle"]
+  "breakSuggestions": [
+    "Drink a glass of water",
+    "Stand up and stretch",
+    "Walk around for 2 minutes",
+    "Look out of a window",
+    "Refill your bottle"
+  ]
 }

@@ -1,6 +1,6 @@
 # LifeOS — Architecture
 
-Status: **Phase 0 design, awaiting approval.** Versions were checked against npm on 2026-12-18. Items marked *(spike)* get verified with a small prototype before the phase that depends on them.
+Status: **Phase 0 approved 2026-12-18; Phase 1 in progress.** Versions were checked against npm on 2026-12-18. Items marked *(spike)* get verified with a small prototype before the phase that depends on them.
 
 ## 1. Shape of the system
 
@@ -34,7 +34,7 @@ The local database is the source of truth on each device. Supabase is a replica 
 |---|---|---|---|
 | App framework | Expo + React Native + Expo Router, TypeScript strict | SDK 58 (`expo` 58.1.4, `expo-router` 58.1.1) | One codebase: Android, iOS, web (laptop) |
 | Local DB | expo-sqlite (native SQLite; WASM `wa-sqlite` + OPFS on web) | 58.0.19 | Same SQL, schema and migrations everywhere (D-004) |
-| ORM / migrations | Drizzle ORM + drizzle-kit | 0.45.4 | Typed schema, SQL migrations checked into git (D-005) |
+| Data shapes / migrations | Zod schemas per record kind + small hand-written SQL migrations | zod 4.6 | One generic record store (D-040) |
 | Read model | Zustand store hydrated from SQLite | — | Sub-100 ms logging (D-006) |
 | Sync + auth | Supabase (Postgres, Auth, RLS, Storage), `@supabase/supabase-js` | 2.120.1 | Free tier; custom outbox + LWW sync (D-007) |
 | Android widget | `react-native-android-widget` | 0.26.1 | JSX → RemoteViews, click handlers in headless JS |
@@ -65,7 +65,7 @@ LifeOS/
 │   ├── domain/                 Pure TypeScript, zero React/IO: rollup, adherence, streaks,
 │   │                           schedules, programs, spaced repetition, finance maths,
 │   │                           timer engine, quote rotation, "now" picker, export schema
-│   └── data/                   Drizzle schema, migrations, repositories, sync engine,
+│   └── data/                   record store, kinds (Zod), migrations, sync engine,
 │                               seed loader, export/import — runs against an injected
 │                               SQLite driver so tests run in Node
 ├── seed/                       Generic seed JSON (tracked)  ·  seed/private/ (git-ignored)
@@ -141,7 +141,7 @@ Some rows get a UUID v5 instead of a random one:
 
 | Row | v5 name |
 |---|---|
-| Seed rows | `seed:<userId>:<file>:<key>` (`guest` before sign-in; re-keyed when the guest database is adopted) |
+| Seed rows | `seed:<kind>:<key>` (unique per account because the server key is `(user_id, id)`) |
 | Daily habit logs | `habit_log:<habit_id>:<day>` |
 | Day plans | `day_plan:<day>` |
 
@@ -163,7 +163,8 @@ LifeOS is personal-first but multi-user-ready (`DECISIONS.md` D-035 to D-037).
 - **Seed layers:**
   1. The **starter kit** (`seed/*.json`) is bundled and loaded into each new account.
   2. The **personal setup** (`seed/private/*.json`) is packed locally into one JSON file and imported once through Settings → Import, then synced to the account's other devices. It is never part of an app or web bundle.
-- **Seed loader:** one routine for both layers. Keys become deterministic UUID v5 ids, so re-importing updates rather than duplicates. Ids are namespaced per account (`seed:<userId>:<file>:<key>`) so two users' seed rows never collide on the server.
+- **Seed loader:** one routine for both layers. Keys become deterministic UUID v5 ids, so re-importing updates rather than duplicates.
+- **Server primary keys are `(user_id, id)`.** Two users can hold the same deterministic id (the same starter quote, the same `day_plan:<day>`) without colliding, and guest data needs no re-keying when an account adopts it.
 
 ## 5. Sync
 
@@ -178,15 +179,15 @@ LifeOS is personal-first but multi-user-ready (`DECISIONS.md` D-035 to D-037).
 The client calls one Postgres function per batch, `sync_push(rows jsonb)`. For each row it runs:
 
 ```sql
-insert … on conflict (id) do update set … 
+insert … on conflict (user_id, id) do update set … 
 where (excluded.updated_at, excluded.device_id) > (t.updated_at, t.device_id)
 ```
 
-So the server keeps the newer version of each row. Outbox entries are deleted only after the server acknowledges them.
+`user_id` always comes from `auth.uid()`, never from the client payload. So the server keeps the newer version of each row. Outbox entries are deleted only after the server acknowledges them.
 
 ### 5.3 Pull
 
-Every server row has `server_seq bigint` (assigned from a sequence by trigger on insert/update). The client stores the highest `server_seq` it has seen per table and asks for rows with `server_seq > cursor`. Incoming rows are applied locally with the same "newer wins" rule. Soft deletes travel like any other update.
+Every server row has `server_seq bigint`, assigned from a sequence by trigger on insert/update. Pushes take a per-user advisory lock, so sequence order equals commit order and a cursor can never skip a row. The client stores the highest `server_seq` it has seen and asks for rows with `server_seq > cursor`. It pulls before it pushes, so a conflict is resolved on the device that has the losing local edit. Incoming rows are applied locally with the same "newer wins" rule. Soft deletes travel like any other update.
 
 ### 5.4 Conflict behaviour
 
@@ -274,6 +275,7 @@ The "now" picker is deterministic, so the user can always tell why something was
 1. The frog from tonight's Top 3, if it isn't done.
 2. An undone habit whose time anchor covers now (morning / work / evening / night windows, editable).
 3. The next undone Top 3 item.
+3b. An undone "anytime" habit. It sits below Top 3, or it would always win rule 2.
 4. A due spaced-repetition review if the queue has 5 or more items.
 5. "Start a focus session on ⟨highest-weight active node with the lowest progress⟩".
 

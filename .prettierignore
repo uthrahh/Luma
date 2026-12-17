@@ -1,0 +1,12 @@
+node_modules
+dist
+web-build
+.expo
+coverage
+package-lock.json
+docs/private
+seed/private
+supabase/migrations/*.sql
+apps/app/android
+apps/app/ios
+*.md

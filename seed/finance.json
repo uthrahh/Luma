@@ -68,17 +68,6 @@
     "rollUnspentTo": "investing",
     "day": 1
   },
-  "incomeSources": [
-    "Allowance",
-    "Salary",
-    "Other"
-  ],
-  "investmentTypes": [
-    "SIP",
-    "Mutual fund",
-    "Stock",
-    "Fixed deposit",
-    "PPF",
-    "Other"
-  ]
+  "incomeSources": ["Allowance", "Salary", "Other"],
+  "investmentTypes": ["SIP", "Mutual fund", "Stock", "Fixed deposit", "PPF", "Other"]
 }
