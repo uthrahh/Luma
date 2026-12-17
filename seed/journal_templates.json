@@ -1,0 +1,79 @@
+{
+  "$seed": "lifeos/v0",
+  "notes": "Journal templates. Field types: text | list (with count) | rating | checklist. A field with `feeds` pushes its values somewhere else (e.g. tomorrow's Top 3 on Today). All templates are private by default.",
+  "templates": [
+    {
+      "key": "free-write",
+      "name": "Free write",
+      "description": "Date, time, and whatever you need to get out of your head.",
+      "fields": [{ "key": "body", "type": "text", "label": "What's on your mind?" }]
+    },
+    {
+      "key": "gratitude-3",
+      "name": "3 gratitudes",
+      "fields": [{ "key": "items", "type": "list", "count": 3, "label": "Three things I'm grateful for today" }],
+      "widgetPage": "gratitude"
+    },
+    {
+      "key": "win-tomorrow-tonight",
+      "name": "Win tomorrow tonight",
+      "description": "Before bed, write the 3 things you actually need to get done tomorrow. Wake up with direction instead of figuring it out as you go.",
+      "fields": [
+        { "key": "priorities", "type": "list", "count": 3, "label": "Tomorrow's 3 priorities", "feeds": "top3:tomorrow" },
+        { "key": "frog", "type": "pick", "from": "priorities", "label": "Which one is the frog (the one you're dreading)? Do it first.", "optional": true },
+        { "key": "setup", "type": "checklist", "label": "Set yourself up tonight", "items": ["Clothes for the walk laid out", "Good food ready in the house", "Phone charging away from bed"], "optional": true }
+      ],
+      "suggestedTime": "21:30"
+    },
+    {
+      "key": "envy-reflection",
+      "name": "Envy reflection",
+      "description": "Pay attention to what you envy. Don't hate on it — ask why you want it.",
+      "fields": [
+        { "key": "what", "type": "text", "label": "What (or who) did I envy?" },
+        { "key": "shows", "type": "text", "label": "What does this show I want?" },
+        { "key": "step", "type": "text", "label": "One small step toward it", "optional": true, "promoteTo": "task" }
+      ]
+    },
+    {
+      "key": "daily-wins",
+      "name": "Daily wins",
+      "fields": [{ "key": "wins", "type": "list", "count": 5, "minCount": 1, "label": "Wins today, however small" }]
+    },
+    {
+      "key": "weekly-review",
+      "name": "Weekly review",
+      "description": "Part of the Sunday reset.",
+      "fields": [
+        { "key": "wins", "type": "list", "count": 3, "label": "This week's wins" },
+        { "key": "slipped", "type": "text", "label": "What slipped? (no shame — what got in the way?)" },
+        { "key": "missTwice", "type": "text", "label": "Anything I missed twice in a row? What's the minimum version for next week?" },
+        { "key": "focus", "type": "list", "count": 3, "label": "Next week's focus" },
+        { "key": "companies", "type": "list", "count": 10, "minCount": 0, "label": "Companies to apply to this week", "optional": true }
+      ],
+      "suggestedDay": "sunday"
+    },
+    {
+      "key": "year-end-13",
+      "name": "13 things to write down before the year ends",
+      "description": "Take your time. One prompt a sitting is fine.",
+      "fields": [
+        { "key": "q01", "type": "text", "label": "Something you survived this year that the old version of you wouldn't have believed you could." },
+        { "key": "q02", "type": "text", "label": "A moment when you felt genuinely happy, even if it seemed insignificant." },
+        { "key": "q03", "type": "text", "label": "Something you've been pretending doesn't bother you but actually does." },
+        { "key": "q04", "type": "text", "label": "A person who showed you exactly where they belong in your life." },
+        { "key": "q05", "type": "text", "label": "Something you did for yourself without needing anyone else's approval." },
+        { "key": "q06", "type": "text", "label": "A belief about yourself that you're finally ready to stop carrying." },
+        { "key": "q07", "type": "text", "label": "Something you wish you'd spent less time worrying about." },
+        { "key": "q08", "type": "text", "label": "A version of yourself you miss, and what you can bring back from her." },
+        { "key": "q09", "type": "text", "label": "Something you used to accept that you wouldn't tolerate now." },
+        { "key": "q10", "type": "text", "label": "A little thing you want to make more time for next year." },
+        { "key": "q11", "type": "text", "label": "Something you are proud of that nobody else really knows about." },
+        { "key": "q12", "type": "text", "label": "What you want your everyday life to feel like — not just what you want it to look like." },
+        { "key": "q13", "type": "text", "label": "One promise you want to make to yourself and actually keep.", "promoteTo": "habit" }
+      ],
+      "suggestedDate": "12-31",
+      "saveProgress": true
+    }
+  ]
+}

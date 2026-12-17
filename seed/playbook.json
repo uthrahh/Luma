@@ -1,0 +1,318 @@
+{
+  "$seed": "lifeos/v0",
+  "notes": "Playbook cards: every method from the brain dump, written as a short card. `triggers` decide where a card surfaces: cant_start (the 'I can't start' button), want_to_scroll, focus_start, focus_break, evening, morning, habit_setup, habit_missed, study, planning, journal, finance. {name} is replaced with your display name. Edit or add cards freely.",
+  "cards": [
+    {
+      "key": "five-minute-rule",
+      "title": "The 5-minute rule",
+      "triggers": [
+        "cant_start"
+      ],
+      "body": "Tell yourself you'll only do it for 5 minutes — and you're genuinely allowed to stop after 5. Nine times out of ten the inertia carries you.",
+      "action": {
+        "type": "start-timer",
+        "sequence": "five-minute-start"
+      }
+    },
+    {
+      "key": "terrible-first-draft",
+      "title": "A deliberately terrible first draft",
+      "triggers": [
+        "cant_start"
+      ],
+      "body": "Allow yourself to mess it up. Be as bad as you possibly can — as long as you start."
+    },
+    {
+      "key": "third-person",
+      "title": "Talk to yourself in the third person",
+      "triggers": [
+        "cant_start",
+        "morning"
+      ],
+      "body": "\"{name} will get out of bed in the next 5 seconds, make the bed, and go do the laundry.\" Strange, but it works."
+    },
+    {
+      "key": "first-step-only",
+      "title": "Just do the first step",
+      "triggers": [
+        "cant_start"
+      ],
+      "body": "Don't think about the whole workout — put your shoes on. Don't think about finishing the book — read one page. Momentum comes after you begin."
+    },
+    {
+      "key": "eat-the-frog",
+      "title": "Eat the frog",
+      "triggers": [
+        "morning",
+        "planning"
+      ],
+      "body": "Do the task you're dreading most, first. Mark it as the frog in tonight's Win-tomorrow-tonight and it'll be at the top of Today."
+    },
+    {
+      "key": "win-tomorrow-tonight",
+      "title": "Win tomorrow tonight",
+      "triggers": [
+        "evening",
+        "planning"
+      ],
+      "body": "Before bed, write down the 3 things you actually need to get done tomorrow. Wake up with direction.",
+      "action": {
+        "type": "open-journal",
+        "template": "win-tomorrow-tonight"
+      }
+    },
+    {
+      "key": "if-then",
+      "title": "A weirdly specific if-then",
+      "triggers": [
+        "habit_setup",
+        "cant_start"
+      ],
+      "body": "Implementation intentions: \"If I finish dinner, then I sit at my desk and read for 15 minutes.\" Attach the new thing to something that already happens."
+    },
+    {
+      "key": "temptation-bundling",
+      "title": "Temptation bundling",
+      "triggers": [
+        "habit_setup",
+        "cant_start"
+      ],
+      "body": "Pair something you're dreading with something you love: your favourite podcast only on walks, an audiobook only while doing dishes."
+    },
+    {
+      "key": "raymond-chandler",
+      "title": "The Raymond Chandler rule",
+      "triggers": [
+        "cant_start",
+        "focus_start"
+      ],
+      "body": "You don't have to do the task, but you can't do anything else either. Sit with it — or with nothing — for 60 minutes.",
+      "action": {
+        "type": "start-timer",
+        "sequence": "raymond-chandler"
+      }
+    },
+    {
+      "key": "fifty-forty",
+      "title": "50-40-30-20-10",
+      "triggers": [
+        "focus_start"
+      ],
+      "body": "50 min work, 10 break, 40 work, 10 break… down to 10. About 2.5 hours of real work for when you keep walking away.",
+      "action": {
+        "type": "start-timer",
+        "sequence": "50-40-30-20-10"
+      }
+    },
+    {
+      "key": "pomodoro",
+      "title": "Pomodoro",
+      "triggers": [
+        "focus_start"
+      ],
+      "body": "25 minutes on, 5 off. Four rounds, then a longer break.",
+      "action": {
+        "type": "start-timer",
+        "sequence": "pomodoro"
+      }
+    },
+    {
+      "key": "phone-away",
+      "title": "Phone away when you work",
+      "triggers": [
+        "focus_start",
+        "want_to_scroll"
+      ],
+      "body": "Not face-down — in another room. Make the bad habit harder, not just the good one easier."
+    },
+    {
+      "key": "body-doubling",
+      "title": "Body doubling",
+      "triggers": [
+        "cant_start",
+        "focus_start"
+      ],
+      "body": "Borrow someone else's concentration: work next to someone doing something similar. If no one's around, body-doubling sites exist (Focusmate is one)."
+    },
+    {
+      "key": "timelapse",
+      "title": "Time-lapse yourself",
+      "triggers": [
+        "focus_start"
+      ],
+      "body": "Record a time-lapse while you work. You can't pick up the phone, and watching an hour turn into 30 seconds is a nice dopamine hit."
+    },
+    {
+      "key": "fake-deadline",
+      "title": "A fake deadline with real consequences",
+      "triggers": [
+        "cant_start",
+        "planning"
+      ],
+      "body": "Make plans for later that you can't go to unless the task is done."
+    },
+    {
+      "key": "bet-money",
+      "title": "Bet money you'd hate to lose",
+      "triggers": [
+        "planning"
+      ],
+      "body": "Give an accountability partner a pre-decided amount they keep if you miss your weekly or monthly goal."
+    },
+    {
+      "key": "law-of-100",
+      "title": "Law of 100",
+      "triggers": [
+        "habit_setup",
+        "habit_missed"
+      ],
+      "body": "Do it at least 100 times before you even think about stopping. Every habit shows its count out of 100."
+    },
+    {
+      "key": "make-it-easy",
+      "title": "Make good habits easier",
+      "triggers": [
+        "evening",
+        "habit_setup"
+      ],
+      "body": "Stop relying on motivation. Good food already in the house. Walk clothes out the night before. Set yourself up properly."
+    },
+    {
+      "key": "raise-standards",
+      "title": "Raise your standards",
+      "triggers": [
+        "morning"
+      ],
+      "body": "How you dress, how you train, how you speak to people, how you keep your space."
+    },
+    {
+      "key": "envy-compass",
+      "title": "Envy is a compass",
+      "triggers": [
+        "journal"
+      ],
+      "body": "If someone has something you wish you had, don't hate on it. Ask why you want it — sometimes jealousy is just showing you where you want to go.",
+      "action": {
+        "type": "open-journal",
+        "template": "envy-reflection"
+      }
+    },
+    {
+      "key": "urge-surf",
+      "title": "Surf the urge",
+      "triggers": [
+        "want_to_scroll"
+      ],
+      "body": "An urge rises, peaks and falls — usually within a couple of minutes. Breathe and watch it instead of obeying it."
+    },
+    {
+      "key": "sit-in-boredom",
+      "title": "Sit in boredom",
+      "triggers": [
+        "want_to_scroll"
+      ],
+      "body": "Boredom isn't an emergency. Rebuilding your tolerance for it is the attention-span fix."
+    },
+    {
+      "key": "active-recall",
+      "title": "Active recall",
+      "triggers": [
+        "study"
+      ],
+      "body": "Close the material and pull it out of your head. Write what you remember, then check."
+    },
+    {
+      "key": "spaced-repetition",
+      "title": "Spaced repetition",
+      "triggers": [
+        "study"
+      ],
+      "body": "Review just before you'd forget. Mark a Library item 'remember this' and it joins your review queue."
+    },
+    {
+      "key": "teach-someone",
+      "title": "Teach someone",
+      "triggers": [
+        "study"
+      ],
+      "body": "Explain it out loud as if to a friend. The gaps show up immediately."
+    },
+    {
+      "key": "pen-drill",
+      "title": "Pen-between-the-lips speaking drill",
+      "triggers": [
+        "want_to_scroll"
+      ],
+      "body": "Hold a pen between your lips, take a random topic, and talk for 60–120 seconds. Builds articulation for group discussions and interviews.",
+      "action": {
+        "type": "open-tool",
+        "tool": "speaking-drill"
+      }
+    },
+    {
+      "key": "never-miss-twice",
+      "title": "Never miss twice",
+      "triggers": [
+        "habit_missed"
+      ],
+      "body": "Missing once is life. Missing twice is the start of a new habit. Today, do the minimum version."
+    },
+    {
+      "key": "minimum-version",
+      "title": "The minimum version counts",
+      "triggers": [
+        "habit_missed",
+        "cant_start"
+      ],
+      "body": "Partial credit beats zero. One page, one application, five minutes of movement."
+    },
+    {
+      "key": "ikigai",
+      "title": "Ikigai",
+      "triggers": [
+        "planning"
+      ],
+      "body": "Four overlapping circles: what you love, what the world needs, what you can be paid for, what you're good at. Name each overlap; the middle is your reason to get up.",
+      "action": {
+        "type": "open-tool",
+        "tool": "ikigai"
+      }
+    },
+    {
+      "key": "mandala",
+      "title": "Mandala chart (9×9)",
+      "triggers": [
+        "planning"
+      ],
+      "body": "Main goal in the centre, 8 things it depends on around it, each becomes the centre of its own 3×3 with 8 small actions. 64 steps to make it real.",
+      "action": {
+        "type": "open-tool",
+        "tool": "mandala"
+      }
+    },
+    {
+      "key": "problem-tree",
+      "title": "Problem tree",
+      "triggers": [
+        "planning"
+      ],
+      "body": "List your problems, nest causes and fixes under each, and chip at one thing every day. The tree shrinks.",
+      "action": {
+        "type": "open-tool",
+        "tool": "problem-tree"
+      }
+    },
+    {
+      "key": "purchase-check",
+      "title": "Should I buy it?",
+      "triggers": [
+        "finance"
+      ],
+      "body": "Run the purchase flowchart before you spend.",
+      "action": {
+        "type": "open-tool",
+        "tool": "purchase-check"
+      }
+    }
+  ]
+}

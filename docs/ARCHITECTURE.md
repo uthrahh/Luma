@@ -1,82 +1,360 @@
-# Architecture
+# LifeOS — Architecture
 
-## Monorepo layout
+Status: **Phase 0 design, awaiting approval.** Versions were checked against npm on 2026-12-18. Items marked *(spike)* get verified with a small prototype before the phase that depends on them.
 
-```
-apps/
-  web/                Next.js 14 (App Router, TS) — the production web app + marketing site
-  mobile/              (Phase 7, not yet scaffolded) Expo/React Native
-
-packages/
-  types/               Shared TypeScript types (DB row types, DTOs) generated + hand-authored
-  validation/           Zod schemas shared by web forms, API routes, and (later) mobile
-  utils/               Pure functions: date/timezone math, progress aggregation, streak calculation
-  config/              Shared constants: categories, environment definitions, plan/feature-flag defs
-  ui/                  (added when mobile lands) cross-platform design tokens; web owns its own components for now
-
-supabase/
-  migrations/          SQL migrations, timestamp-ordered, applied via Supabase CLI
-  seed/                Default quotes, categories, productivity guides — dev/staging only
-
-docs/                  This documentation set
-.github/workflows/     CI (lint, typecheck, test, build)
-```
-
-We use **npm workspaces** (not pnpm/turborepo) to keep the toolchain to what's already on this machine. Revisit turborepo once `apps/mobile` exists and build graphs get expensive.
-
-## Web stack
-
-- **Next.js 14** App Router, TypeScript strict mode, React Server Components where they reduce client JS.
-- **Tailwind CSS** with a token layer (`apps/web/src/styles/tokens.css`) — no arbitrary hex values in components.
-- **Supabase** for Postgres, Auth, Row Level Security, Realtime (habit/task sync across tabs), Storage (note attachments), Edge Functions (calendar sync worker, notification dispatch).
-- **TanStack Query** for server-state (tasks, goals, habits, notes) with optimistic updates; **Zustand** only for pure client/UI state (timer session, active environment, command palette).
-- **React Hook Form + Zod** for all forms; the same Zod schemas live in `packages/validation` so API routes validate with the identical rules.
-- **Framer Motion** for the saga map and environment micro-interactions, gated behind `prefers-reduced-motion`.
-
-## Authentication & authorization
-
-- Supabase Auth issues the session; the Next.js app reads it via `@supabase/ssr` cookies, never via a client-only token in localStorage. **Basic email + password auth**: one page, `(auth)/login`, switches between sign in, create account, and "forgot password"; `auth/callback` exchanges the PKCE `?code=` for a session (used by email-confirmation and password-reset links, with a same-origin-only `next` param); `auth/update-password` lets a signed-in user set a new password. `apps/web/src/middleware.ts` requires a valid session for every route outside `PUBLIC_PATHS` and redirects an unauthenticated request to `/login?next=<path>`; a signed-in user visiting `/login` is sent to `/home`. Sign out is a button in the Home header.
-- **Every table has Row Level Security enabled.** Policy pattern: `user_id = auth.uid()` on the owning table, and a join-based policy for child tables (e.g. `habit_completions` checks the parent `habits.user_id`). No API route trusts a client-supplied `user_id` — it's always read from the verified session on the server. This is the only thing that actually keeps the owner's data private at a public URL — removing auth architecture entirely (rather than just its UI) was explicitly ruled out because every client-side mutation talks to Supabase directly from the browser using the signed-in JWT, so there is no way to keep data private without an authenticated session.
-- Service-role key is used only inside Edge Functions / server-only routes (calendar sync, Stripe webhooks) and is never bundled into client code.
-- **Magic-link consumer** (`apps/web/src/app/auth/magic/page.tsx`) is kept as an owner-recovery path: it consumes an Admin-API-generated link (hash-fragment `#access_token=...`, distinct from the `?code=` PKCE flow). `mailer_autoconfirm` is on, so creating an account signs you in immediately; public signup is therefore open. Nothing is gated beyond RLS, which isolates each account to its own rows. Restricting signup (`disable_signup`) is still an open follow-up.
-- Not built yet: email verification, rate limiting, OAuth providers, MFA, account deletion/export (see `docs/PRODUCT.md` Settings/Profile row).
-- **PostgREST returns snake_case column names; every shared type in `@luma/types` is camelCase.** Every query function in `apps/web/src/lib/queries.ts` must pass its result through `snakeToCamelArray` (`packages/utils/src/caseTransform.ts`) before returning — skipping this makes multi-word fields (`due_date`, `progress_override`, ...) silently `undefined` instead of erroring, which is exactly the bug that shipped once already (see `packages/utils/src/caseTransform.test.ts`).
-
-## Database model (initial migration — see `supabase/migrations`)
-
-Core entities, normalized, with the hierarchy Goals → Milestones → Tasks/Habits expressed as real foreign keys rather than a generic "items" table so RLS and progress aggregation stay simple:
-
-`profiles`, `user_settings`, `environment_preferences`, `categories`, `goals` (self-referential `parent_goal_id` for nested goals), `milestones`, `tasks`, `task_recurrences`, `habits`, `habit_completions`, `notes`, `note_links` (polymorphic link to goal/task/habit/event/date), `calendar_events`, `calendar_integrations` (Google tokens, encrypted at rest via Supabase Vault), `focus_sessions`, `daily_plans`, `quotes`, `user_quotes`, `productivity_guides`, `notifications`, `notification_preferences`, `subscriptions`, `feature_flags`, `audit_events`.
-
-### Progress aggregation
-
-Defined once in `packages/utils/src/progress.ts` (pure function, unit-tested) and mirrored as a Postgres function (`fn_goal_progress`) so the API and any direct SQL report the same number. Weighting: explicit `weight` column on `goal_relationships`/`milestones` (default equal split), manual override via `progress_override` on `goals` — if set, it wins and the UI marks it as manually set.
-
-## Focus timer correctness
-
-The timer never trusts a running JS interval as the source of truth. `focus_sessions` row stores `started_at`, `expected_end_at`, `session_type`, `paused_at`/`accumulated_pause_seconds`. The client computes remaining time as `expected_end_at - now() - accumulated_pause_seconds` on every render/visibility-change/focus event, and reconciles against the row on mount. Session completion is detected by a client tick *and* confirmed server-side (a scheduled Edge Function sweep) so a closed tab still produces a completion notification.
-
-## Calendar sync
-
-Google Calendar OAuth via Supabase's third-party auth token storage (`calendar_integrations`). Sync runs as a Supabase Edge Function on a schedule (`pg_cron` trigger) plus on-demand after local writes. Conflict rule: last-write-wins by `updated_at`, but a deletion on either side is applied, never resurrected — deletions always win over a stale update. Idempotency: every synced event stores its Google `event_id` + `etag`; the function upserts on that key to prevent duplicates.
-
-## Notifications
-
-In-app notification center backed by the `notifications` table (Realtime subscription for live updates). Web Push via VAPID keys (`web-push` library from an Edge Function). Mobile push deferred to Phase 7 (Expo Notifications). Quiet hours and per-category toggles live in `notification_preferences` and are enforced server-side before any send, not just hidden in the UI.
-
-## Environment rendering engine
-
-`EnvironmentRenderer` is a pure presentational component driven entirely by state, never by hard-coded per-scene logic in the page:
+## 1. Shape of the system
 
 ```
-EnvironmentState = { scene: Beach | Space | Rainforest | City | Fields,
-                      timeOfDay: TimeOfDay,   // derived from local tz, not hard-coded
-                      weather: WeatherState,  // scene-specific subset
-                      reducedMotion: boolean }
+ ┌──────────────── Device (phone or laptop browser) ────────────────┐
+ │                                                                   │
+ │  React Native UI (Expo Router)                                    │
+ │        │ reads (sync, instant)        ▲ re-render                 │
+ │        ▼                              │                           │
+ │  In-memory store (Zustand) ── domain logic (pure TS, tested)      │
+ │        │ write-behind                                             │
+ │        ▼                                                          │
+ │  Repository layer ──► SQLite (expo-sqlite; WASM + OPFS on web)    │
+ │        │                    ▲                                     │
+ │        ▼                    │ pull                                │
+ │  Outbox ──────► Sync engine ┘                                     │
+ │                     │  ▲                                          │
+ │  Widget snapshot ◄──┘  │   (Android widget / iOS WidgetKit)       │
+ └─────────────────────── │ ──────────────────────────────────────────┘
+                         │ HTTPS, only when online and signed in
+                ┌────────▼─────────┐
+                │ Supabase (free)  │  Postgres + RLS · Auth · Storage
+                └──────────────────┘
 ```
 
-Each scene is an SVG/CSS layer set (no WebGL/3D — keeps this fast on low-end mobile browsers) driven by `timeOfDay` for palette/lighting and `weather` for particle layers (rain, clouds). `reducedMotion` swaps looping animations for a single static frame per layer.
+The local database is the source of truth on each device. Supabase is a replica that lets devices meet. With no network or no account the app works fully; sync only adds a second device and an off-device copy.
 
-## Deployment targets (see `docs/DEPLOYMENT.md`)
+## 2. Stack
 
-Web → Vercel. DB/Auth/Storage/Edge Functions → Supabase. Both need project creation and secrets that only the account owner can provide — this repo is structured so `vercel --prod` and `supabase db push` are the only commands needed once secrets are in place.
+| Concern | Choice | Version | Why (details in `DECISIONS.md`) |
+|---|---|---|---|
+| App framework | Expo + React Native + Expo Router, TypeScript strict | SDK 58 (`expo` 58.1.4, `expo-router` 58.1.1) | One codebase: Android, iOS, web (laptop) |
+| Local DB | expo-sqlite (native SQLite; WASM `wa-sqlite` + OPFS on web) | 58.0.19 | Same SQL, schema and migrations everywhere (D-004) |
+| ORM / migrations | Drizzle ORM + drizzle-kit | 0.45.4 | Typed schema, SQL migrations checked into git (D-005) |
+| Read model | Zustand store hydrated from SQLite | — | Sub-100 ms logging (D-006) |
+| Sync + auth | Supabase (Postgres, Auth, RLS, Storage), `@supabase/supabase-js` | 2.120.1 | Free tier; custom outbox + LWW sync (D-007) |
+| Android widget | `react-native-android-widget` | 0.26.1 | JSX → RemoteViews, click handlers in headless JS |
+| iOS widget | `@bacons/apple-targets` + SwiftUI WidgetKit + App Intents | 5.0.0 | Only if you're on iPhone with a paid developer account |
+| Notifications | `expo-notifications` (local only) | 58.1.12 | No push server |
+| App lock | `expo-local-authentication` | 58.0.3 | Fingerprint/face/device PIN |
+| Animation | `react-native-reanimated` | 4.8.1 | Page flip, progress bars |
+| Charts | Custom components on `react-native-svg` | — | Light on web; victory-native needs Skia (D-015) |
+| Tests | Vitest (domain + data), Maestro (end-to-end, local) | — | D-017 |
+| Web hosting | Vercel Hobby (free) with COOP/COEP headers + service worker | — | D-019 |
+| Android release | Local Gradle build (JDK 21 + Android SDK already on this laptop) | — | Zero cost, no build quota (D-018) |
+
+## 3. Repository layout (created in Phase 1)
+
+```
+LifeOS/
+├── apps/
+│   └── app/                    Expo app (Android, iOS, web)
+│       ├── app/                Expo Router routes: (tabs)/today, goals, habits, focus, more/…
+│       ├── src/
+│       │   ├── components/     Presentational only — no business logic
+│       │   ├── features/       Screen-level containers per feature (today/, goals/, …)
+│       │   ├── store/          Zustand slices + selectors (thin; calls domain)
+│       │   ├── platform/       Notifications, app lock, file system, keep-awake adapters
+│       │   └── widget/         Android widget task handler + page renderers; snapshot writer
+│       └── targets/widget/     iOS WidgetKit target (only if iPhone)
+├── packages/
+│   ├── domain/                 Pure TypeScript, zero React/IO: rollup, adherence, streaks,
+│   │                           schedules, programs, spaced repetition, finance maths,
+│   │                           timer engine, quote rotation, "now" picker, export schema
+│   └── data/                   Drizzle schema, migrations, repositories, sync engine,
+│                               seed loader, export/import — runs against an injected
+│                               SQLite driver so tests run in Node
+├── seed/                       Generic seed JSON (tracked)  ·  seed/private/ (git-ignored)
+├── supabase/                   SQL migrations: tables, RLS, sync functions
+├── docs/                       SPEC, ARCHITECTURE, DECISIONS, EXTRACTION  ·  docs/private/ (git-ignored)
+└── .github/workflows/          ci.yml (typecheck, lint, test) · keepalive.yml
+```
+
+## 4. Data model
+
+### 4.1 Conventions on every synced table
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | text (UUID) | v4 for user-created rows; **v5 (deterministic)** for seed rows and per-day logs (see 4.3) |
+| `created_at` / `updated_at` | integer (ms since epoch, UTC) | `updated_at` is a hybrid logical clock value — never goes backwards on a device |
+| `deleted_at` | integer, nullable | Soft delete; rows are never hard-deleted by sync |
+| `device_id` | text | Last writer; breaks `updated_at` ties deterministically |
+| `user_id` | uuid (server only) | Set by the server from the JWT; RLS key |
+
+Calendar days are stored as local `YYYY-MM-DD` strings (the day you lived), never as timestamps. Weekdays are ISO 1 = Monday … 7 = Sunday.
+
+### 4.2 Entities
+
+```mermaid
+erDiagram
+  area ||--o{ section : groups
+  area ||--o{ node : tags
+  node ||--o{ node : "parent_id (tree: goal | problem)"
+  node }o--o| metric : "metric-linked progress"
+  habit }o--o| node : "contributes to"
+  habit }o--|| section : "in"
+  habit ||--o{ habit_log : "one row per day"
+  habit ||--o| program : "staged by"
+  program ||--o{ program_stage : has
+  metric ||--o{ metric_log : "append-only"
+  routine ||--o{ routine_item : has
+  routine_item }o--|| habit : references
+  library_collection ||--o{ library_item : holds
+  library_item ||--o{ review_card : "remember this"
+  journal_template ||--o{ journal_entry : shapes
+  journal_entry ||--o| day_plan : "feeds tomorrow's Top 3"
+  quote_collection ||--o{ quote : holds
+  timer_sequence ||--o{ focus_session : runs
+  focus_session }o--o| node : "logged to"
+  finance_bucket ||--o{ expense : categorises
+  month_close }o--|| finance_bucket : "allocates"
+  planning_doc ||--o{ vision_item : "vision board"
+```
+
+| Group | Tables | Notes |
+|---|---|---|
+| Structure | `area`, `section`, `setting` | Areas carry `is_private`, colour, icon |
+| Trees | `node` | `tree` = `goal` \| `problem`; `type`, `parent_id`, `weight`, `status` (active/done/dropped/paused/resolved), `due_on`, `notes`, `links` (JSON), `metric_id` + `metric_target` + `metric_baseline`, `progress_override`, `sort` |
+| Habits | `habit`, `habit_log`, `program`, `program_stage` | Habit: schedule (JSON), kind, target, unit, anchor, section, cue, minimum (text, value, credit), temptation bundle, steps (JSON), `node_id`, `auto_from` (JSON), launch action. Log: `habit_id`, `day`, `value`, `level` (full/minimum/skipped) |
+| Trackers | `metric`, `metric_log` | Metric: unit, kind (number/time_range), daily target, direction, aggregation, quick-add, `source` (JSON for derived metrics). Log: `day`, `value`, `start_at`, `end_at` |
+| Routines | `routine`, `routine_item` | Day blocks and the weekly Sunday reset |
+| Today | `day_plan`, `inbox_item`, `daily_pick` | Day plan: Top 3 items + frog + done flags, one row per day |
+| Library | `library_collection`, `library_item`, `review_card` | Item: type, status, url, tags, area, notes, `learned` (JSON, 3 bullets), `remember`. Card: SM-2-lite fields (`due_on`, `interval`, `ease`, `reps`, `lapses`) |
+| Journal | `journal_template`, `journal_entry` | Template fields are JSON (text/list/rating/checklist/pick, `feeds`, `promoteTo`); entries store field values as JSON |
+| Content | `quote_collection`, `quote`, `playbook_card` | Cards carry `triggers` and an optional one-tap action |
+| Focus | `timer_sequence`, `focus_session` | Segments JSON; session links to node and/or habit |
+| Anti-scroll / speaking | `urge_log`, `speaking_topic`, `speaking_session` | Recordings stay on the device (not synced) |
+| Finance | `finance_bucket`, `income`, `expense`, `month_close`, `investment`, `investment_update`, `debt`, `debt_payment`, `decision_tree` | Amounts in paise (integers) to avoid float errors |
+| Planning | `planning_doc`, `vision_item` | `planning_doc.kind` = ikigai \| mandala \| year_review; Mandala cells store promoted habit/node ids |
+| Widget / reminders | `widget_page`, `reminder` | Reminder config syncs; scheduling happens per device |
+| Safety net | `conflict_copy` | Losing versions of long text from LWW merges (see 5.4) |
+| Local only (never synced) | `outbox`, `sync_state`, `device_setting`, `media` | Device settings: widget spread, app lock, hide-sensitive override |
+
+### 4.3 Deterministic ids
+
+Some rows get a UUID v5 instead of a random one:
+
+| Row | v5 name |
+|---|---|
+| Seed rows | `seed:<userId>:<file>:<key>` (`guest` before sign-in; re-keyed when the guest database is adopted) |
+| Daily habit logs | `habit_log:<habit_id>:<day>` |
+| Day plans | `day_plan:<day>` |
+
+If the phone and laptop both seed while offline, or both tick "Read" for the same day before syncing, they produce the **same id**. The second write merges by last-writer-wins instead of creating a duplicate.
+
+Metric logs (each +250 ml tap) are append-only rows with random ids, so concurrent taps on two devices simply add up and never conflict.
+
+### 4.4 Accounts, tenancy and seed layers
+
+LifeOS is personal-first but multi-user-ready (`DECISIONS.md` D-035 to D-037).
+
+- **Server:**
+  - Every table has `user_id` and RLS `user_id = auth.uid()`.
+  - No table, function or bucket is shared between users.
+  - Storage paths are `<user_id>/…` with matching policies.
+- **Device:** one SQLite file per account (`lifeos-<userId>.db`) plus `lifeos-guest.db` before sign-in.
+  - On first sign-in the guest database is adopted by the account.
+  - Switching accounts opens a different file, so data can't mix.
+- **Seed layers:**
+  1. The **starter kit** (`seed/*.json`) is bundled and loaded into each new account.
+  2. The **personal setup** (`seed/private/*.json`) is packed locally into one JSON file and imported once through Settings → Import, then synced to the account's other devices. It is never part of an app or web bundle.
+- **Seed loader:** one routine for both layers. Keys become deterministic UUID v5 ids, so re-importing updates rather than duplicates. Ids are namespaced per account (`seed:<userId>:<file>:<key>`) so two users' seed rows never collide on the server.
+
+## 5. Sync
+
+### 5.1 Write path
+
+1. The UI calls a store action, which updates memory and re-renders. This is the < 100 ms path.
+2. The repository writes the row to SQLite and appends `{table, id}` to `outbox` in the same transaction.
+3. The sync engine (debounced ~2 s, plus on app foreground and when connectivity returns) pushes the outbox in batches.
+
+### 5.2 Push
+
+The client calls one Postgres function per batch, `sync_push(rows jsonb)`. For each row it runs:
+
+```sql
+insert … on conflict (id) do update set … 
+where (excluded.updated_at, excluded.device_id) > (t.updated_at, t.device_id)
+```
+
+So the server keeps the newer version of each row. Outbox entries are deleted only after the server acknowledges them.
+
+### 5.3 Pull
+
+Every server row has `server_seq bigint` (assigned from a sequence by trigger on insert/update). The client stores the highest `server_seq` it has seen per table and asks for rows with `server_seq > cursor`. Incoming rows are applied locally with the same "newer wins" rule. Soft deletes travel like any other update.
+
+### 5.4 Conflict behaviour
+
+| Situation | Result |
+|---|---|
+| Same row edited on two devices while offline | The later `updated_at` wins (ties: higher `device_id`) — per row, not per field |
+| Losing version was long text (journal entry, notes, library "what I learned") | Saved to `conflict_copy` and shown as "Another version was kept — review", never silently discarded |
+| Habit ticked for the same day on both devices | Same deterministic id → merge, one log |
+| +250 ml water on both devices | Two append-only rows → both count |
+| Row deleted on one device, edited on the other | Whichever happened later wins; a delete is just an update with `deleted_at` |
+| Device clock wrong | The hybrid logical clock keeps each device monotonic. A badly skewed clock can still win a merge; the conflict copy limits the damage |
+
+### 5.5 Auth and first sync
+
+- The app opens straight into local data. No account is needed.
+- **Settings → Sync** offers email + password sign-in (Supabase Auth). On first sign-in on a second device, both datasets merge using the rules above; seed rows dedupe through deterministic ids.
+- RLS on every table: `user_id = auth.uid()` for select, insert, update and delete. Sync functions are `security invoker`, so RLS applies.
+
+### 5.6 Free-tier pausing
+
+Supabase pauses free projects after a week without activity; this happened to the previous project. Three layers:
+
+- **Normal use keeps the project awake**, because the app syncs whenever it's used.
+- **`keepalive.yml`** (GitHub Actions cron, every 3 days) makes one cheap authenticated read.
+- **If the project is paused anyway**, sync calls fail. The app keeps working locally, the outbox keeps growing (nothing is dropped), and a quiet banner says "Sync paused — restore the project in Supabase". Everything flushes once it's back.
+
+### 5.7 Local data is never lost
+
+- Migrations run inside a transaction, after an automatic JSON export to the device (last 5 kept).
+- Weekly automatic export to device storage (last 4 kept) plus manual export anytime.
+- On web: `navigator.storage.persist()` is requested at first run, and the export reminder is more frequent because browsers can still evict data.
+
+## 6. Web specifics
+
+- **Database:** expo-sqlite's web build uses `wa-sqlite` in a worker with OPFS persistence. It needs a cross-origin-isolated page: the host must send `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: credentialless` (from the package's own documentation). Set in `vercel.json` and in Metro dev middleware.
+  - Consequence: YouTube embeds won't load inside the app, so links open in a new tab, which is the plan anyway.
+  - *(spike)* Safari support for `credentialless` has lagged behind Chrome. It's fine for Chrome/Edge on Windows, and only matters if you'd use LifeOS in Safari.
+- **Offline web:** a Workbox service worker precaches the app shell and the WASM file, so the laptop app opens with no network.
+- **Installable:** web manifest, so it installs as an app from Chrome/Edge (its own window, taskbar icon).
+- **Keyboard:** `N` opens quick capture, `/` searches, `F` starts focus.
+
+## 7. Progress rollup
+
+All of this lives in `packages/domain`. It's pure, deterministic and unit-tested.
+
+```
+progress(node):                               -> number in [0,1] or EXCLUDED
+  if node.status in {dropped, paused}: return EXCLUDED
+  if node.status in {done, resolved}:  return 1
+  if node.progress_override != null:   return override
+  parts = []
+  for child in children(node):              p = progress(child); if p != EXCLUDED: parts += (child.weight, p)
+  for habit in habits linked to node:       a = adherence(habit, window=28d); if a != EXCLUDED: parts += (habit.weight, a)
+  if node.metric_id:                        parts += (node.metric_weight, metricProgress(node))
+  if parts is empty:                        return 0   // open leaf task, or empty container
+  return Σ(w·p) / Σ(w)
+```
+
+**Adherence:**
+
+- *Opportunities* are the scheduled days in the window. For N×/week habits, each full ISO week counts N, and the current week is prorated. Today counts only once it's logged, so an unfinished morning isn't punished.
+- *Credit* per day is 1 for full, `minimum.credit` (default 0.5) for the minimum version, and 0 for none, capped at the opportunities.
+- adherence = credit / opportunities. A habit with no opportunities yet is excluded rather than counted as 0.
+- In a program, the target comes from the current stage.
+
+**Metric progress:** `clamp((current − baseline) / (target − baseline), 0, 1)`, inverted for `lower_better` metrics such as a loan balance. A metric with no target set is excluded.
+
+**Never miss twice (streaks):**
+
+- The chain counts kept scheduled days, including minimum-version days.
+- One miss keeps the chain and shows "missed once — don't miss twice". Two consecutive misses end it.
+- Every habit also keeps its lifetime Law-of-100 count, which never resets.
+
+**Performance:**
+
+- Nodes are indexed by parent in memory.
+- A full recompute is O(nodes + habit-days in window). That's under a millisecond for the seeded ~300 nodes.
+- After a single log, only the ancestors of the affected nodes are recomputed.
+- Reparenting is cycle-checked in the domain layer before it reaches the database.
+
+## 8. Today's "what now?"
+
+The "now" picker is deterministic, so the user can always tell why something was suggested. The first rule that matches wins:
+
+1. The frog from tonight's Top 3, if it isn't done.
+2. An undone habit whose time anchor covers now (morning / work / evening / night windows, editable).
+3. The next undone Top 3 item.
+4. A due spaced-repetition review if the queue has 5 or more items.
+5. "Start a focus session on ⟨highest-weight active node with the lowest progress⟩".
+
+A "not now" button skips to the next suggestion for 2 hours.
+
+## 9. Widget
+
+### 9.1 Shared design
+
+- The app keeps a compact **widget snapshot**: a small JSON object holding only what the pages draw — the habit grid for the last 14 days, sleep bars, today's affirmations, the latest gratitude, open to-dos, today's plan.
+- The snapshot is rewritten after any change that affects a page.
+- Private areas are replaced by "Hidden" when "hide sensitive areas" is on.
+- Widget taps come back as actions (`toggle-habit`, `page:<n>`, `open:<route>`).
+
+### 9.2 Android (`react-native-android-widget`)
+
+- **Rendering:** the widget is described in JSX (`FlexWidget`, `TextWidget`, `SvgWidget`, `ImageWidget`).
+  - Ruled lines, the hand-drawn grid and the sleep bars are SVG with slightly jittered strokes so they look hand-drawn.
+  - Paper is a bundled texture image.
+- **Navigation:** arrow buttons and sticky-note tabs on the edge. Each press runs the widget task handler, which stores the page index and re-renders.
+- **Two-page spread:** used on wide widget sizes when the setting is on.
+- **Toggling a habit:** the handler opens the same SQLite database, writes the `habit_log` (deterministic id) and an outbox entry, then re-renders. Sync happens the next time the app runs.
+- **Journal page:** deep-links into the app (`lifeos://journal/new`).
+- **Can't do:** swipe gestures, smooth page-flip animation, scrolling long text on every launcher (lists are capped to fit).
+- *(spike, first week of Phase 5)*: custom handwriting font in `TextWidget` and SVG rendering quality on your launcher. Fallback: draw the whole page as one bitmap with tap zones overlaid.
+
+### 9.3 iOS (only if iPhone with a paid developer account)
+
+- SwiftUI WidgetKit target via `@bacons/apple-targets`, with an App Group shared with the app.
+- The snapshot is written to App Group storage. Buttons run App Intents (iOS 17+) that flip pages or toggle today's habit, then reload the timeline.
+- No scrolling, no swipe, no animation beyond the system's.
+- Building it needs a Mac with Xcode or a cloud build, plus the paid account. Without those, an iPhone gets the PWA and no widget.
+
+### 9.4 In-app Journal mode
+
+Full-screen notebook with the same pages, a real 3D page-curl flip (Reanimated), and swipe gestures. It's the "everything the widget can't do" version.
+
+## 10. Notifications and reminders
+
+- **Phone:** `expo-notifications` schedules local notifications from `reminder` rows, re-planned whenever reminders or habits change and on app start.
+  - The policy is enforced in `domain`: maximum per day, quiet hours, skip if already done or on track, never re-fire a dismissed reminder the same day.
+- **Laptop:** Web Notifications fire only while the app is open.
+- **Privacy:** notification text from private areas becomes generic ("Time for your evening check-in") when "hide sensitive" is on.
+
+## 11. Privacy and security
+
+- RLS on every Supabase table. The anon key is the only key in the client; the service-role key is never used by the app.
+- App lock on mobile (biometric or device PIN) after a configurable idle time. On web, an optional local passcode; it's weaker and documented as such.
+- Areas marked private (Health, Mind, Finance, Relationships by default) are hidden from the widget and notification text.
+- Export files are plain JSON and the export screen says so. Store them somewhere private.
+- Encryption at rest: native SQLite can use SQLCipher (supported by expo-sqlite with a custom build). Whether to enable it, or to end-to-end encrypt journal text before sync, is open question 4.
+- Speaking recordings and vision-board originals stay on the device. Vision-board images sync through a private Supabase Storage bucket as compressed copies (D-028).
+
+## 12. Performance budget
+
+| Interaction | Budget | How |
+|---|---|---|
+| Habit tap → visual tick | < 100 ms (target < 16 ms) | In-memory update first, SQLite write-behind |
+| Cold start to Today (phone, release) | < 1.5 s | Hydrate the last 400 days of logs; older logs load on demand |
+| Goal tree recompute after a log | < 5 ms | Ancestor-only recompute |
+| Widget tap → re-render | < 1 s | Headless handler, snapshot read |
+
+## 13. Testing
+
+- **`packages/domain` (Vitest):** rollup, adherence (every schedule type, minimum credit, programs), never-miss-twice streaks, metric progress (incl. lower-better), "now" picker, reminder policy, spaced-repetition scheduling, finance (bucket reroute, monthly close, paise rounding), quote rotation, timer engine.
+- **`packages/data` (Vitest against Node SQLite):**
+  - Every migration from an empty database and from each previous version, on fixture data, verifying no rows are lost.
+  - Repository CRUD; export → import round-trip.
+  - Seed idempotence (seeding twice changes nothing).
+  - Sync merge rules, using two simulated devices and a fake server.
+- **Maestro (local):** log a habit offline; finish a concept and watch the ancestor bars; capture → triage; complete a focus sequence.
+- **CI (GitHub Actions):** typecheck, lint, unit tests on every push. Maestro needs an emulator, so it runs locally, not in CI.
+
+## 14. Environments and delivery
+
+| Environment | Where | Data |
+|---|---|---|
+| Dev | `npx expo start` (phone via dev build, laptop via web) | Local + a dev Supabase project or the main one under a separate user — decided in Phase 1 |
+| Laptop | Vercel (free) web app, installed as a PWA | Main Supabase project |
+| Phone (OnePlus Nord CE3) | Android release APK built locally with Gradle (`npx expo run:android --variant release`), installed over USB with `adb` or by copying the APK | Main Supabase project |
+
+On OxygenOS, set LifeOS's battery usage to allow background activity, or notifications and widget refreshes can be delayed (D-039).
+
+Secrets: only the Supabase URL and anon key are in the app (public by design, protected by RLS). The `.env` file is git-ignored and `.env.example` lists names only.

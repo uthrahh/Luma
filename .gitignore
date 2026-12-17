@@ -1,17 +1,29 @@
+# --- Private by default -------------------------------------------------
+# The brain dump, the original brief, and personal seed data (problem tree,
+# goals, routine) describe health, relationships and money. They stay out of
+# git until the GitHub repo is confirmed private. See docs/DECISIONS.md D-003.
+docs/private/
+seed/private/
+
+# --- Dependencies / build ------------------------------------------------
 node_modules/
-.next/
-out/
+.expo/
 dist/
-build/
+web-build/
 coverage/
-.env
-.env.local
-.env.*.local
 *.tsbuildinfo
+android/
+ios/
+
+# --- Env / secrets -------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+
+# --- OS / editor ---------------------------------------------------------
 .DS_Store
 Thumbs.db
-.vercel/
-.supabase/
-supabase/.temp/
-npm-debug.log*
-.turbo/
+.vscode/*
+!.vscode/extensions.json

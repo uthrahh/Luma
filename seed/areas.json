@@ -1,0 +1,25 @@
+{
+  "$seed": "lifeos/v0",
+  "notes": "Life areas and day sections. Everything here is editable/deletable in Settings. `private: true` areas are hidden from the widget and notification text when 'Hide sensitive areas' is on.",
+  "areas": [
+    { "key": "health", "name": "Health", "color": "#4CAF7A", "icon": "heart-pulse", "private": true },
+    { "key": "career", "name": "Career", "color": "#3D6FD9", "icon": "briefcase" },
+    { "key": "finance", "name": "Finance", "color": "#C9962B", "icon": "wallet", "private": true },
+    { "key": "learning", "name": "Learning", "color": "#7B5CD6", "icon": "book-open" },
+    { "key": "mind", "name": "Mind", "color": "#4FA3B8", "icon": "brain", "private": true },
+    { "key": "communication", "name": "Communication", "color": "#E07A3F", "icon": "message-circle" },
+    { "key": "relationships", "name": "Relationships", "color": "#D9587A", "icon": "users", "private": true },
+    { "key": "lifestyle", "name": "Lifestyle", "color": "#8A9A3B", "icon": "sun" },
+    { "key": "hobbies", "name": "Hobbies", "color": "#B86BC4", "icon": "guitar" }
+  ],
+  "sections": [
+    { "key": "physical", "name": "Physical", "area": "health", "order": 1 },
+    { "key": "diet", "name": "Diet", "area": "health", "order": 2 },
+    { "key": "job-search", "name": "Job Search", "area": "career", "order": 3 },
+    { "key": "study", "name": "Study", "area": "career", "order": 4 },
+    { "key": "learning", "name": "Learning", "area": "learning", "order": 5 },
+    { "key": "mind", "name": "Mind", "area": "mind", "order": 6 },
+    { "key": "self-care", "name": "Self-care", "area": "lifestyle", "order": 7 },
+    { "key": "weekly-reset", "name": "Weekly reset", "area": "lifestyle", "order": 8 }
+  ]
+}

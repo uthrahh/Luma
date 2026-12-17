@@ -1,0 +1,84 @@
+{
+  "$seed": "lifeos/v0",
+  "notes": "Budget buckets as % of income. These are an example split to edit, not financial advice. Any bucket can be marked not applicable, which sends its share to another bucket. Unspent money in spend buckets rolls into monthlyClose.rollUnspentTo when you close a month.",
+  "currency": "INR",
+  "buckets": [
+    {
+      "key": "housing",
+      "name": "Housing",
+      "kind": "spend",
+      "percent": 20
+    },
+    {
+      "key": "food",
+      "name": "Food & groceries",
+      "kind": "spend",
+      "percent": 10
+    },
+    {
+      "key": "transport",
+      "name": "Transport",
+      "kind": "spend",
+      "percent": 10
+    },
+    {
+      "key": "bills",
+      "name": "Bills & phone",
+      "kind": "spend",
+      "percent": 5
+    },
+    {
+      "key": "health",
+      "name": "Health & fitness",
+      "kind": "spend",
+      "percent": 5
+    },
+    {
+      "key": "learning",
+      "name": "Learning",
+      "kind": "spend",
+      "percent": 5
+    },
+    {
+      "key": "fun",
+      "name": "Fun & personal",
+      "kind": "spend",
+      "percent": 10
+    },
+    {
+      "key": "family",
+      "name": "Family support",
+      "kind": "save",
+      "percent": 5
+    },
+    {
+      "key": "emergency",
+      "name": "Emergency fund",
+      "kind": "save",
+      "percent": 10
+    },
+    {
+      "key": "investing",
+      "name": "Investing",
+      "kind": "invest",
+      "percent": 20
+    }
+  ],
+  "monthlyClose": {
+    "rollUnspentTo": "investing",
+    "day": 1
+  },
+  "incomeSources": [
+    "Allowance",
+    "Salary",
+    "Other"
+  ],
+  "investmentTypes": [
+    "SIP",
+    "Mutual fund",
+    "Stock",
+    "Fixed deposit",
+    "PPF",
+    "Other"
+  ]
+}

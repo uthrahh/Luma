@@ -1,0 +1,31 @@
+{
+  "$seed": "lifeos/v0",
+  "notes": "Interactive flowcharts. Each node is a question with options leading to another node or an outcome. Add your own trees in the app.",
+  "trees": [
+    {
+      "key": "purchase-check",
+      "name": "Should I buy it?",
+      "area": "finance",
+      "root": "need",
+      "nodes": {
+        "need": { "question": "Do you need it?", "options": [{ "label": "No", "outcome": "dont-buy" }, { "label": "Yes", "next": "really" }] },
+        "really": { "question": "Really?", "options": [{ "label": "No", "outcome": "dont-buy" }, { "label": "Yes", "next": "yesterday" }] },
+        "yesterday": {
+          "question": "Did you need it yesterday?",
+          "options": [{ "label": "No", "outcome": "wait-30" }, { "label": "Yes", "next": "borrow" }]
+        },
+        "borrow": { "question": "Can you borrow or rent it?", "options": [{ "label": "Yes", "outcome": "borrow" }, { "label": "No", "next": "maintain" }] },
+        "maintain": {
+          "question": "Do you want to maintain it?",
+          "options": [{ "label": "No", "outcome": "dont-buy" }, { "label": "Yes", "outcome": "buy" }]
+        }
+      },
+      "outcomes": {
+        "dont-buy": { "text": "DON'T BUY IT", "tone": "stop" },
+        "wait-30": { "text": "Wait 30 days (or until you need it)", "tone": "wait", "action": "create-reminder-30d" },
+        "borrow": { "text": "Do that! Borrow or rent it.", "tone": "go" },
+        "buy": { "text": "BUY IT (but try to buy quality)", "tone": "go" }
+      }
+    }
+  ]
+}

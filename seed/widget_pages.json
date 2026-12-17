@@ -1,0 +1,78 @@
+{
+  "$seed": "lifeos/v0",
+  "notes": "Journal-widget pages, in bookmark order. Fixed pages come first, then dated pages (journal entries and day plans) follow automatically. Reorder, rename, hide or add pages in Settings → Widget.",
+  "spread": "single",
+  "pages": [
+    {
+      "key": "habit-grid",
+      "kind": "habit_grid",
+      "title": "Habits",
+      "tab": "#9BD7A4",
+      "config": {
+        "days": 14,
+        "habits": "auto"
+      }
+    },
+    {
+      "key": "sleep",
+      "kind": "sleep_tracker",
+      "title": "Sleep",
+      "tab": "#A9C4F5",
+      "config": {
+        "days": 14,
+        "hourRange": [
+          18,
+          12
+        ]
+      }
+    },
+    {
+      "key": "affirmations",
+      "kind": "quote_list",
+      "title": "Affirmations",
+      "tab": "#F5D58A",
+      "config": {
+        "collection": "affirmations"
+      }
+    },
+    {
+      "key": "gratitude",
+      "kind": "journal_latest",
+      "title": "Gratitude",
+      "tab": "#F5B1C2",
+      "config": {
+        "template": "gratitude-3"
+      }
+    },
+    {
+      "key": "todo",
+      "kind": "todo",
+      "title": "To-do",
+      "tab": "#F7A97B",
+      "config": {
+        "source": "open-tasks",
+        "limit": 8
+      }
+    },
+    {
+      "key": "today-plan",
+      "kind": "today_plan",
+      "title": "Today",
+      "tab": "#C7B3F0",
+      "config": {
+        "showTop3": true,
+        "showFrog": true
+      }
+    },
+    {
+      "key": "journal",
+      "kind": "journal_entry",
+      "title": "Journal",
+      "tab": "#B9DDE0",
+      "config": {
+        "template": "free-write",
+        "action": "open-app"
+      }
+    }
+  ]
+}

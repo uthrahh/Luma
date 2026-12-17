@@ -1,0 +1,54 @@
+{
+  "$seed": "lifeos/v0",
+  "notes": "Focus timer sequences. Segments run in order; `kind` is work | break. Fully editable; add your own.",
+  "sequences": [
+    {
+      "key": "50-40-30-20-10",
+      "name": "50-40-30-20-10",
+      "description": "Work straight through each block; 10-minute break between. 150 minutes of work (~2.5 h) for when you keep walking away.",
+      "segments": [
+        { "kind": "work", "minutes": 50 },
+        { "kind": "break", "minutes": 10 },
+        { "kind": "work", "minutes": 40 },
+        { "kind": "break", "minutes": 10 },
+        { "kind": "work", "minutes": 30 },
+        { "kind": "break", "minutes": 10 },
+        { "kind": "work", "minutes": 20 },
+        { "kind": "break", "minutes": 10 },
+        { "kind": "work", "minutes": 10 }
+      ],
+      "options": { "phoneAwayPrompt": true, "breakSuggestions": true, "keepAwake": true }
+    },
+    {
+      "key": "pomodoro",
+      "name": "Pomodoro 25/5",
+      "description": "Four 25-minute blocks with 5-minute breaks, then a longer break.",
+      "segments": [
+        { "kind": "work", "minutes": 25 },
+        { "kind": "break", "minutes": 5 },
+        { "kind": "work", "minutes": 25 },
+        { "kind": "break", "minutes": 5 },
+        { "kind": "work", "minutes": 25 },
+        { "kind": "break", "minutes": 5 },
+        { "kind": "work", "minutes": 25 },
+        { "kind": "break", "minutes": 15 }
+      ],
+      "options": { "phoneAwayPrompt": true, "breakSuggestions": true, "keepAwake": true }
+    },
+    {
+      "key": "five-minute-start",
+      "name": "5-minute start",
+      "description": "You're allowed to stop after 5 minutes. At the end you'll be asked: keep going?",
+      "segments": [{ "kind": "work", "minutes": 5 }],
+      "options": { "phoneAwayPrompt": true, "askToContinue": true, "continueMinutes": 20, "keepAwake": true }
+    },
+    {
+      "key": "raymond-chandler",
+      "name": "Raymond Chandler block",
+      "description": "60 minutes. You don't have to do the task — but you can't do anything else either.",
+      "segments": [{ "kind": "work", "minutes": 60, "label": "Do the task or nothing" }],
+      "options": { "phoneAwayPrompt": true, "keepAwake": true }
+    }
+  ],
+  "breakSuggestions": ["Drink a glass of water", "Stand up and stretch", "Walk around for 2 minutes", "Look out of a window", "Refill your bottle"]
+}

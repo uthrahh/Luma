@@ -1,0 +1,34 @@
+{
+  "$seed": "lifeos/v0",
+  "notes": "Starter Library for every new account: empty collections to fill. Personal picks are imported from the personal setup, never bundled.",
+  "settings": {
+    "yearlyReadingTarget": 12
+  },
+  "collections": [
+    {
+      "key": "books",
+      "name": "Books"
+    },
+    {
+      "key": "skills",
+      "name": "Skills to learn"
+    },
+    {
+      "key": "rabbit-holes",
+      "name": "Rabbit holes"
+    },
+    {
+      "key": "reads",
+      "name": "Articles to read"
+    },
+    {
+      "key": "videos",
+      "name": "Videos to watch"
+    },
+    {
+      "key": "project-ideas",
+      "name": "Project ideas"
+    }
+  ],
+  "items": []
+}
