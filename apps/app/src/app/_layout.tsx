@@ -4,6 +4,7 @@ import { ActivityIndicator, Platform, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { type OpenState, StoreProvider, useStore } from "../lib/store";
 import { useWidgetHost } from "../lib/widget-bridge";
+import { useHomeScreenWidgets } from "../widgets/android-host";
 import { Button, T } from "../ui/kit";
 import { useTheme } from "../ui/theme";
 
@@ -41,9 +42,11 @@ function Fallback({ state }: { state: OpenState }) {
   );
 }
 
-/** Keeps web widget windows current from the tab that owns the database. */
+/** Keeps web widget windows and home-screen widgets current. */
 function WidgetHost() {
-  useWidgetHost(useStore());
+  const store = useStore();
+  useWidgetHost(store);
+  useHomeScreenWidgets(store);
   return null;
 }
 

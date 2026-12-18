@@ -93,6 +93,7 @@ export const schemas = {
     type: z.string().min(1),
     size: z.enum(["small", "medium", "large"]).default("medium"),
     config: z.record(z.string(), z.unknown()).default({}),
+    theme: z.string().default("auto"),
     order: z.number().optional(),
   }),
   conflict_copy: z.looseObject({

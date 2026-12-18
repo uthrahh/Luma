@@ -16,7 +16,7 @@ const LIVE_MS = 25_000;
 const HELLO_MS = 10_000;
 
 type Message =
-  | { type: "hello"; widgetId: string }
+  | { type: "hello"; widgetId: string; page?: number }
   | { type: "action"; widgetId: string; action: WidgetAction }
   | { type: "snapshot"; snapshot: WidgetSnapshot }
   | { type: "gone"; widgetId: string }
@@ -53,16 +53,23 @@ export function useWidgetHost(store: RecordStore) {
     const post = (message: Message) => channel.postMessage(message);
     // Only do the work while a widget window is listening (they say hello every 10 s).
     let lastHello = 0;
+    /** The journal page each open window shows. */
+    const pageFor = new Map<string, number>();
     const listening = () => Date.now() - lastHello < LIVE_MS;
     const publishAll = () => {
       if (!listening()) return;
-      for (const snapshot of allWidgetSnapshots(store, widgetContext())) {
-        cache(snapshot);
-        post({ type: "snapshot", snapshot });
+      const ctx = widgetContext();
+      for (const snapshot of allWidgetSnapshots(store, ctx)) {
+        const page = pageFor.get(snapshot.widgetId);
+        const shown =
+          page === undefined ? snapshot : (widgetSnapshot(store, snapshot.widgetId, ctx, { page }) ?? snapshot);
+        cache(shown);
+        post({ type: "snapshot", snapshot: shown });
       }
     };
     const publishOne = (widgetId: string) => {
-      const snapshot = widgetSnapshot(store, widgetId, widgetContext());
+      const page = pageFor.get(widgetId);
+      const snapshot = widgetSnapshot(store, widgetId, widgetContext(), page === undefined ? {} : { page });
       if (!snapshot) return post({ type: "gone", widgetId });
       cache(snapshot);
       post({ type: "snapshot", snapshot });
@@ -72,6 +79,7 @@ export function useWidgetHost(store: RecordStore) {
       const message = event.data;
       if (message.type === "hello") {
         lastHello = Date.now();
+        if (message.page !== undefined) pageFor.set(message.widgetId, message.page);
         publishOne(message.widgetId);
       }
       if (message.type === "action") {
@@ -129,6 +137,7 @@ export function useWidgetFeed(widgetId: string): WidgetFeed {
   const [gone, setGone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const channel = useRef<BroadcastChannel | null>(null);
+  const page = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     if (!widgetWindowsSupported) return;
@@ -149,7 +158,7 @@ export function useWidgetFeed(widgetId: string): WidgetFeed {
       }
     };
     const hello = () => {
-      ch.postMessage({ type: "hello", widgetId } satisfies Message);
+      ch.postMessage({ type: "hello", widgetId, page: page.current } satisfies Message);
       setNow(Date.now());
     };
     hello();
@@ -169,6 +178,11 @@ export function useWidgetFeed(widgetId: string): WidgetFeed {
   const send = useCallback(
     (action: WidgetAction) => {
       setError(null);
+      if (action.type === "flip_page") {
+        page.current = action.page;
+        channel.current?.postMessage({ type: "hello", widgetId, page: action.page } satisfies Message);
+        return;
+      }
       channel.current?.postMessage({ type: "action", widgetId, action } satisfies Message);
     },
     [widgetId],

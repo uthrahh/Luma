@@ -4,8 +4,15 @@
  * blocks natively (ARCHITECTURE.md 9).
  */
 import type { CellState, CheckState, WidgetAction, WidgetBlock, WidgetSize, WidgetSnapshot } from "@lifeos/domain";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { type Theme, radius, space, useTheme } from "./theme";
+import { useState } from "react";
+import { Pressable, StyleSheet, Text, View, useColorScheme } from "react-native";
+import { SvgXml } from "react-native-svg";
+import { backgroundSvg, ringSvg } from "../widgets/svg";
+import { widgetPalette } from "../widgets/themes";
+import { type Theme, radius, space } from "./theme";
+
+/** The app theme's colour names, filled from the widget's own theme. */
+type P = Theme & { onFill: string };
 
 export const WIDGET_DIMENSIONS: Record<WidgetSize, { width: number; height: number }> = {
   small: { width: 180, height: 190 },
@@ -29,37 +36,131 @@ export function WidgetView({
   fill?: boolean;
   footer?: string | null;
 }) {
-  const t = useTheme();
-  const size = WIDGET_DIMENSIONS[snapshot.size];
+  const dark = useColorScheme() === "dark";
+  const p = widgetPalette(snapshot.theme ?? "auto", dark);
+  const t: P = {
+    bg: p.surface,
+    card: p.bg,
+    text: p.text,
+    muted: p.muted,
+    line: p.line,
+    accent: p.accent,
+    accentSoft: p.accentSoft,
+    good: p.good,
+    goodSoft: p.goodSoft,
+    warn: p.warn,
+    warnSoft: p.accentSoft,
+    track: p.track,
+    onFill: p.onFill,
+  };
+  const fixed = WIDGET_DIMENSIONS[snapshot.size];
+  const [box, setBox] = useState<{ width: number; height: number } | null>(fill ? null : fixed);
+  const decorated = p.bg !== p.bg2 || p.ruled;
+  const pages = snapshot.blocks.find((b) => b.kind === "pages");
+  const body = snapshot.blocks.filter((b) => b.kind !== "pages");
   return (
     <View
       accessibilityLabel={`${snapshot.title} widget`}
+      onLayout={
+        fill ? (e) => setBox({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height }) : undefined
+      }
       style={[
         styles.frame,
-        { backgroundColor: t.card, borderColor: t.line },
-        fill ? { flex: 1, borderRadius: 0, borderWidth: 0 } : { width: size.width, height: size.height },
+        { backgroundColor: p.bg, borderColor: p.line },
+        fill ? { flex: 1, borderRadius: 0, borderWidth: 0 } : { width: fixed.width, height: fixed.height },
       ]}
     >
-      <Pressable
-        disabled={!onOpen}
-        onPress={() => onOpen?.(snapshot.open)}
-        accessibilityRole={onOpen ? "link" : undefined}
-        style={styles.header}
-      >
-        <Text numberOfLines={1} style={[styles.title, { color: t.text }]}>
-          {snapshot.title}
-        </Text>
-      </Pressable>
+      {decorated && box ? (
+        <SvgXml
+          xml={backgroundSvg(
+            Math.round(box.width),
+            Math.round(box.height),
+            p.bg,
+            p.bg2,
+            p.ruled ? { line: p.line, margin: p.accent } : null,
+          )}
+          width={box.width}
+          height={box.height}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+      ) : null}
+      <View style={[styles.header, { flexDirection: "row", alignItems: "center", gap: space.sm }]}>
+        <Pressable
+          disabled={!onOpen}
+          onPress={() => onOpen?.(snapshot.open)}
+          accessibilityRole={onOpen ? "link" : undefined}
+          style={{ flex: 1 }}
+        >
+          <Text numberOfLines={1} style={[styles.title, { color: t.text }]}>
+            {snapshot.title}
+          </Text>
+        </Pressable>
+        {pages?.kind === "pages" ? <PageArrows block={pages} t={t} onAction={onAction} /> : null}
+      </View>
       <View style={{ flex: 1, gap: space.sm, overflow: "hidden" }}>
-        {snapshot.blocks.length === 0 && snapshot.empty ? (
+        {body.length === 0 && snapshot.empty ? (
           <Text style={[styles.small, { color: t.muted }]}>{snapshot.empty}</Text>
         ) : (
-          snapshot.blocks.map((block, i) => (
+          body.map((block, i) => (
             <Block key={i} block={block} size={snapshot.size} title={snapshot.title} t={t} onAction={onAction} />
           ))
         )}
       </View>
+      {pages?.kind === "pages" && snapshot.size !== "small" ? <Tabs block={pages} onAction={onAction} /> : null}
       {footer ? <Text style={[styles.tiny, { color: t.warn }]}>{footer}</Text> : null}
+    </View>
+  );
+}
+
+type PagesBlock = Extract<WidgetBlock, { kind: "pages" }>;
+
+function PageArrows({ block, t, onAction }: { block: PagesBlock; t: P; onAction?: OnAction }) {
+  const n = block.tabs.length;
+  const arrow = (label: string, page: number, hint: string) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={hint}
+      disabled={!onAction}
+      onPress={() => onAction?.({ type: "flip_page", page })}
+      style={[styles.arrow, { backgroundColor: t.bg }]}
+    >
+      <Text style={{ color: t.text, fontWeight: "700", fontSize: 14 }}>{label}</Text>
+    </Pressable>
+  );
+  return (
+    <View style={{ flexDirection: "row", gap: 4 }}>
+      {arrow("‹", (block.current - 1 + n) % n, "Previous page")}
+      {arrow("›", (block.current + 1) % n, "Next page")}
+    </View>
+  );
+}
+
+/** Sticky-note bookmark tabs along the bottom edge. */
+function Tabs({ block, onAction }: { block: PagesBlock; onAction?: OnAction }) {
+  return (
+    <View style={{ flexDirection: "row", gap: 3, alignItems: "flex-end" }}>
+      {block.tabs.map((tab, i) => (
+        <Pressable
+          key={i}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: i === block.current }}
+          accessibilityLabel={tab.label}
+          disabled={!onAction}
+          onPress={() => onAction?.(tab.action)}
+          style={{
+            backgroundColor: tab.color,
+            paddingHorizontal: 6,
+            paddingVertical: i === block.current ? 5 : 3,
+            borderTopLeftRadius: 6,
+            borderTopRightRadius: 6,
+          }}
+        >
+          <Text style={{ fontSize: 9, color: "#2B2622", fontWeight: i === block.current ? "700" : "400" }}>
+            {tab.label.slice(0, 4)}
+          </Text>
+        </Pressable>
+      ))}
     </View>
   );
 }
@@ -74,7 +175,7 @@ function Block({
   block: WidgetBlock;
   size: WidgetSize;
   title: string;
-  t: Theme;
+  t: P;
   onAction?: OnAction;
 }) {
   switch (block.kind) {
@@ -279,10 +380,96 @@ function Block({
           </Text>
         </View>
       );
+
+    case "hero": {
+      const ring = size === "small" ? 76 : 92;
+      const tone = block.tone === "good" ? t.good : block.tone === "warn" ? t.warn : t.accent;
+      const number = (
+        <Pressable
+          disabled={!onAction || !block.action}
+          onPress={() => block.action && onAction?.(block.action)}
+          accessibilityRole={block.action ? "button" : undefined}
+          accessibilityLabel={`${block.value} ${block.label}`}
+          style={{ width: ring, height: ring, alignItems: "center", justifyContent: "center" }}
+        >
+          <SvgXml
+            xml={ringSvg(block.progress ?? 0, ring, 8, tone, block.progress === null ? tone : t.track)}
+            width={ring}
+            height={ring}
+            style={StyleSheet.absoluteFill}
+          />
+          <Text style={{ fontSize: block.value.length > 3 ? 18 : 28, fontWeight: "700", color: t.text }}>
+            {block.value}
+          </Text>
+        </Pressable>
+      );
+      return size === "small" ? (
+        <View style={{ alignItems: "center", gap: 4 }}>
+          {number}
+          <Text numberOfLines={2} style={[styles.small, { color: t.text, fontWeight: "700", textAlign: "center" }]}>
+            {block.label}
+          </Text>
+        </View>
+      ) : (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
+          {number}
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text numberOfLines={2} style={[styles.body, { color: t.text, fontWeight: "700" }]}>
+              {block.label}
+            </Text>
+            {block.caption ? (
+              <Text numberOfLines={3} style={[styles.small, { color: block.tone === "warn" ? t.warn : t.muted }]}>
+                {block.caption}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+      );
+    }
+
+    case "tiles": {
+      const perRow = size === "medium" ? 4 : 2;
+      return (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+          {block.items.map((tile) => {
+            const done = tile.state === "done";
+            return (
+              <Pressable
+                key={tile.id}
+                disabled={!onAction || !tile.action}
+                onPress={() => tile.action && onAction?.(tile.action)}
+                accessibilityRole="button"
+                accessibilityLabel={`${tile.label}${tile.sub ? `, ${tile.sub}` : ""}`}
+                style={{
+                  width: `${100 / perRow - 3}%`,
+                  minHeight: size === "small" ? 52 : 60,
+                  borderRadius: 14,
+                  padding: 8,
+                  justifyContent: "center",
+                  backgroundColor: done ? t.good : t.bg,
+                }}
+              >
+                <Text numberOfLines={1} style={[styles.small, { fontWeight: "700", color: done ? t.onFill : t.text }]}>
+                  {tile.label}
+                </Text>
+                {tile.sub ? (
+                  <Text numberOfLines={1} style={[styles.tiny, { color: done ? t.onFill : t.muted }]}>
+                    {tile.sub}
+                  </Text>
+                ) : null}
+              </Pressable>
+            );
+          })}
+        </View>
+      );
+    }
+
+    case "pages":
+      return null;
   }
 }
 
-function Check({ state, t }: { state: CheckState; t: Theme }) {
+function Check({ state, t }: { state: CheckState; t: P }) {
   const filled = state === "done" || state === "minimum";
   return (
     <View
@@ -294,7 +481,7 @@ function Check({ state, t }: { state: CheckState; t: Theme }) {
         },
       ]}
     >
-      <Text style={{ color: filled ? "#fff" : t.muted, fontSize: 11, fontWeight: "800" }}>
+      <Text style={{ color: filled ? t.onFill : t.muted, fontSize: 11, fontWeight: "800" }}>
         {state === "done" ? "✓" : state === "minimum" ? "½" : state === "skipped" ? "–" : ""}
       </Text>
     </View>
@@ -333,7 +520,13 @@ const format = (n: number) => (Number.isInteger(n) ? n.toLocaleString() : n.toFi
 const pct = (v: number | null) => (v === null ? "–" : `${Math.round(v * 100)}%`);
 
 const styles = StyleSheet.create({
-  frame: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: space.md, gap: space.sm },
+  frame: {
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: space.md,
+    gap: space.sm,
+    overflow: "hidden",
+  },
   header: { minHeight: 20 },
   title: { fontSize: 13, fontWeight: "700", letterSpacing: 0.2 },
   body: { fontSize: 14, lineHeight: 19 },
@@ -349,4 +542,5 @@ const styles = StyleSheet.create({
   spark: { flexDirection: "row", alignItems: "flex-end", gap: 3, height: 32 },
   cell: { width: 16, height: 16, borderRadius: 4, borderWidth: 1 },
   cellText: { width: 16, textAlign: "center" },
+  arrow: { paddingHorizontal: 8, paddingVertical: 1, borderRadius: 10 },
 });

@@ -1,13 +1,20 @@
+import { readFileSync } from "node:fs";
 import { dayPlanId, habitLogId, settingId } from "@lifeos/domain";
 import { describe, expect, it } from "vitest";
 import { MemoryServer } from "../src/memory-server";
 import { SyncEngine } from "../src/sync";
+import { buildSeed } from "../src/seed";
 import {
   HIDE_SENSITIVE_KEY,
   allWidgetSnapshots,
   applyWidgetAction,
   widgetData,
   widgetDefinitions,
+  placeWidget,
+  placedPage,
+  placedWidget,
+  setPlacedPage,
+  unplaceWidget,
   widgetSnapshot,
 } from "../src/widgets";
 import { openStore } from "./helpers";
@@ -154,5 +161,49 @@ describe("applyWidgetAction", () => {
 
     const list = widgetSnapshot(laptop.store, w.id, ctx)?.blocks.find((b) => b.kind === "checklist");
     expect(list?.kind === "checklist" && list.items.find((i) => i.id === phone.read.id)?.state).toBe("done");
+  });
+});
+
+describe("home-screen placements and journal pages", () => {
+  it("remembers which widget each slot shows and its page, per device", async () => {
+    const { store } = await seeded();
+    const w = await store.put("widget", { name: "Book", type: "journal_book" });
+    expect(await placedWidget(store, 41)).toBeNull();
+    await placeWidget(store, 41, w.id);
+    await setPlacedPage(store, 41, 2);
+    expect(await placedWidget(store, 41)).toBe(w.id);
+    expect(await placedPage(store, 41)).toBe(2);
+    expect(store.pendingCount).toBe(store.all().length); // placements never enter the outbox
+    await unplaceWidget(store, 41);
+    expect(await placedWidget(store, 41)).toBeNull();
+    expect(await placedPage(store, 41)).toBe(0);
+  });
+
+  it("the starter journal pages come out in the brief's order and flip with the page override", async () => {
+    const { store } = await openStore();
+    const files = Object.fromEntries(
+      ["areas", "quotes", "widget_pages"].map((name) => [
+        name,
+        JSON.parse(readFileSync(new URL(`../../../seed/${name}.json`, import.meta.url), "utf8")),
+      ]),
+    );
+    await store.applySeed(buildSeed(files).records, "starter");
+    const w = await store.put("widget", { name: "Book", type: "journal_book", theme: "paper" });
+    const first = widgetSnapshot(store, w.id, ctx);
+    const tabs = first?.blocks.find((b) => b.kind === "pages");
+    expect(tabs?.kind === "pages" && tabs.tabs.map((t) => t.label)).toEqual([
+      "Habits",
+      "Sleep",
+      "Affirmations",
+      "Gratitude",
+      "To-do",
+      "Today",
+      "Journal",
+    ]);
+    expect(first?.theme).toBe("paper");
+    const affirmations = widgetSnapshot(store, w.id, ctx, { page: 2, size: "large" });
+    expect(affirmations?.title).toBe("Affirmations");
+    expect(affirmations?.size).toBe("large");
+    expect(affirmations?.blocks.filter((b) => b.kind === "text").length).toBeGreaterThan(1);
   });
 });

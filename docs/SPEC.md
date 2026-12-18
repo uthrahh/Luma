@@ -120,19 +120,22 @@ Phase numbers refer to section 6. "Brief" = the build prompt; "Dump" = the brain
 
 Widgets are user-made: you pick what a widget shows, and the same widget can be placed on the phone home screen, the computer desktop or the website's widget window.
 
-**Built early (2026-12-18), ahead of Phase 2:**
+**Built early (2026-12-18/19), ahead of Phase 2:**
 
-- the widget engine (8 types);
-- the **Widgets** screen: quick-start suggestions, editor with live preview, reorder, delete;
+- the widget engine (12 types) with 6 looks (WG-09);
+- the **Widgets** screen: quick-start suggestions, editor with live preview and look picker, reorder, delete;
 - taps that work inside the previews;
 - web **Pop out** and **Keep on top** windows;
+- the **Android home-screen widget** (WG-04): three sizes in the launcher's widget list, a chooser when placed, **Add to home screen** from the app, taps that work on the home screen, page flipping in the journal book;
 - "Hide private areas".
 
-Still to come: the Android home-screen widget and desktop-pinned windows (Phase 5), iOS (Phase 9).
+Still to come: desktop-pinned windows (Phase 5), iOS (Phase 9).
+
+Home-screen widgets only take taps: Android doesn't let a widget be swiped or scrolled on every launcher. Everything a swipe would do is a tap (arrows and tabs to flip journal pages, one tap per habit or quick-add).
 
 | ID | Requirement | Source | Phase |
 |---|---|---|---|
-| WG-01 | **Any tracked thing can be a widget.** Types: today's habits (all, a section, a routine or hand-picked), habit grid, any tracker (value vs target, quick-add buttons, last 7 days), to-do (today / Top 3 / inbox), today's schedule (timed items with a "now" line), goal progress (a node and its children), "what now?", quote of the day, journal book (W-01–W-05) | Owner 2026-12-18 | 2 (engine + in-app), 5 (home screen / desktop) |
+| WG-01 | **Any tracked thing can be a widget.** Types: today's habits (all, a section, a routine or hand-picked), habit grid, any tracker (value vs target, quick-add buttons, last 7 days), to-do (today / Top 3 / inbox), today's schedule (timed items with a "now" line), goal progress (a node and its children), "what now?", quote of the day, **streak** (one habit's streak in a ring, tap to tick today, "never miss twice" when at risk), **countdown** (days left to a date, or in the year, with a progress ring), **tap board** (big one-tap buttons for habits and quick-adds), journal book (W-01–W-05) | Owner 2026-12-18/19 | 2 (engine + in-app), 5 (home screen / desktop) |
 | WG-02 | Create, edit, reorder and delete widgets in the app (**Widgets** screen), with a live preview at each size (small, medium, large); "Make a widget" on any habit, tracker, goal or list | Owner 2026-12-18 | 2 |
 | WG-03 | Interactive where the platform allows: tick a habit or to-do, +250 ml, open the app at the right screen | Owner, Brief | 2 (in-app, web), 5 (Android, desktop), 9 (iOS 17+) |
 | WG-04 | **Phone home screen:** the Android widget picker offers LifeOS sizes; after placing one you choose which of your widgets it shows. iOS: the same through WidgetKit | Owner | 5 (Android), 9 (iOS) |
@@ -140,6 +143,7 @@ Still to come: the Android home-screen widget and desktop-pinned windows (Phase 
 | WG-06 | **Website:** any widget opens as a pop-out window, optionally always on top (Document Picture-in-Picture in Chrome/Edge) | Owner | 2 (built) |
 | WG-07 | Widgets update within a second of a change while the app is running, and at least every 30 minutes otherwise (Android) or on the system's schedule (iOS) | Owner | 5 |
 | WG-08 | Private areas show as "Private" in widgets when "hide sensitive areas" is on | Brief NN7 | 2 |
+| WG-09 | Each widget has a look: **Match phone** (light/dark with the system), **Paper** (cream ruled notebook paper), **Ink** (dark), **Sunrise**, **Ocean**, **Forest** (gradients) | Owner 2026-12-19 ("get creative") | 2 (built) |
 
 **The journal-book widget** (one widget type, from the brief):
 

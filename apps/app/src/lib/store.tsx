@@ -67,6 +67,18 @@ async function openSession(lock: DbLock | null): Promise<Session | "busy"> {
   }
 }
 
+/**
+ * The open store for code outside React: the home-screen widget task and its
+ * chooser screen. They share the app's store when the app is running, so
+ * every write lands in the same in-memory store and outbox.
+ */
+export async function sharedStore(): Promise<RecordStore> {
+  session ??= tryAcquireDbLock().then(openSession);
+  const result = await session;
+  if (result === "busy") throw new Error("LifeOS is open in another tab");
+  return result.store;
+}
+
 /** Opens the store (taking the single-tab lock on web) and provides it to the app. */
 export function StoreProvider({
   children,

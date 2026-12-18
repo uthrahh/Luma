@@ -14,7 +14,20 @@ import { type TimeAnchor, pickNow } from "./now";
 import { type NodeStatus, rollup } from "./rollup";
 import { type Schedule, isScheduledOn } from "./schedule";
 
-export const WIDGET_TYPES = ["habits", "habit_grid", "tracker", "todo", "schedule", "goal", "now", "quote"] as const;
+export const WIDGET_TYPES = [
+  "habits",
+  "habit_grid",
+  "tracker",
+  "todo",
+  "schedule",
+  "goal",
+  "now",
+  "quote",
+  "streak",
+  "countdown",
+  "tap_board",
+  "journal_book",
+] as const;
 export type WidgetType = (typeof WIDGET_TYPES)[number];
 
 /** Widget types this version can draw. Records with other types (from a newer app) are kept but not shown. */
@@ -23,12 +36,21 @@ export function isWidgetType(value: unknown): value is WidgetType {
 }
 export type WidgetSize = "small" | "medium" | "large";
 
+/** Visual style; each renderer maps it to its own palette. "auto" follows the system light/dark mode. */
+export const WIDGET_THEMES = ["auto", "paper", "ink", "sunrise", "ocean", "forest"] as const;
+export type WidgetTheme = (typeof WIDGET_THEMES)[number];
+
+export function isWidgetTheme(value: unknown): value is WidgetTheme {
+  return typeof value === "string" && (WIDGET_THEMES as readonly string[]).includes(value);
+}
+
 export interface WidgetDefinition {
   id: string;
   name: string;
   type: WidgetType;
   size: WidgetSize;
   config: Record<string, unknown>;
+  theme?: WidgetTheme;
 }
 
 // ---------- actions a widget tap can trigger ----------
@@ -39,7 +61,9 @@ export type WidgetAction =
   | { type: "log_metric"; metricId: string; day: Day; value: number }
   /** Done ↔ open. */
   | { type: "complete_task"; taskId: string }
-  | { type: "open"; route: string };
+  | { type: "open"; route: string }
+  /** Journal book: show another page. Handled by the renderer, which remembers the page per placed widget. */
+  | { type: "flip_page"; page: number };
 
 // ---------- snapshot blocks ----------
 
@@ -85,12 +109,31 @@ export type WidgetBlock =
         action?: WidgetAction;
       }[];
     }
-  | { kind: "text"; text: string; caption?: string; style: "quote" | "heading" | "body" };
+  | { kind: "text"; text: string; caption?: string; style: "quote" | "heading" | "body" }
+  /** One big number with a label, optionally drawn inside a progress ring. */
+  | {
+      kind: "hero";
+      value: string;
+      label: string;
+      caption?: string;
+      tone: "good" | "warn" | "neutral";
+      /** 0–1 for the ring; null draws no ring. */
+      progress: number | null;
+      action?: WidgetAction;
+    }
+  /** Big one-tap buttons. */
+  | {
+      kind: "tiles";
+      items: { id: string; label: string; sub?: string; state: "done" | "open"; action?: WidgetAction }[];
+    }
+  /** Journal book tabs; the current page's blocks follow this block. */
+  | { kind: "pages"; current: number; tabs: { label: string; color: string; action: WidgetAction }[] };
 
 export interface WidgetSnapshot {
   widgetId: string;
   type: WidgetType;
   size: WidgetSize;
+  theme: WidgetTheme;
   title: string;
   day: Day;
   /** Where tapping the widget header goes. */
@@ -128,6 +171,7 @@ export interface WidgetData {
     aggregation?: MetricAggregation | string;
     quickAdd?: readonly number[];
     areaId?: string | null;
+    key?: string | null;
   }[];
   metricEntries: readonly { metricId: string; day: Day; value: number; at: number }[];
   tasks: readonly {
@@ -151,6 +195,9 @@ export interface WidgetData {
     areaId?: string | null;
   }[];
   quotes: readonly { id: string; text: string; collectionId?: string | null }[];
+  quoteCollections?: readonly { id: string; key?: string | null; name: string }[];
+  /** Pages of the journal-book widget, in order. */
+  widgetPages?: readonly { id: string; kind: string; title: string; tab: string; config: Record<string, unknown> }[];
 }
 
 export const PRIVATE_LABEL = "Private";
@@ -184,8 +231,26 @@ function formatNumber(n: number): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(1);
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function prettyDay(day: Day): string {
+  const [, m, d] = day.split("-").map(Number) as [number, number, number];
+  return `${d} ${MONTHS[m - 1] ?? ""}`;
+}
+
+function isDayString(value: unknown): value is Day {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
 export function buildWidgetSnapshot(def: WidgetDefinition, data: WidgetData): WidgetSnapshot {
-  const base = { widgetId: def.id, type: def.type, size: def.size, title: def.name, day: data.today };
+  const base = {
+    widgetId: def.id,
+    type: def.type,
+    size: def.size,
+    theme: def.theme ?? "auto",
+    title: def.name,
+    day: data.today,
+  };
   const isPrivate = (areaId: string | null | undefined) =>
     data.hideSensitive && !!areaId && data.privateAreaIds.has(areaId);
   const max = capacity(def.size);
@@ -523,6 +588,230 @@ export function buildWidgetSnapshot(def: WidgetDefinition, data: WidgetData): Wi
       const quote = pool[dayToNumber(data.today) % pool.length]!;
       return { ...base, open: "/", blocks: [{ kind: "text", text: quote.text, style: "quote" }] };
     }
+
+    case "streak": {
+      const habit = data.habits.find((h) => h.id === def.config.habitId);
+      if (!habit) return { ...base, open: "/", blocks: [], empty: "Choose a habit" };
+      const hidden = isPrivate(habit.areaId);
+      const logs = logsByHabit.get(habit.id) ?? [];
+      const s = streak(habit.schedule, logs, habit.startDay, data.today);
+      const today = statusOn(habit.id, data.today);
+      const doneToday = today === "done" || today === "minimum";
+      const caption = hidden
+        ? PRIVATE_LABEL
+        : s.atRisk && !doneToday
+          ? "Missed last time. Never miss twice: do the minimum today."
+          : doneToday
+            ? `${habit.name}: done today`
+            : `${habit.name}: not yet today`;
+      const unit = s.unit === "weeks" ? "week" : "day";
+      const days = Array.from({ length: 7 }, (_, i) => addDays(data.today, i - 6));
+      const toggle: WidgetAction = { type: "toggle_habit", habitId: habit.id, day: data.today };
+      return {
+        ...base,
+        title: hidden ? PRIVATE_LABEL : def.name,
+        open: "/",
+        blocks: [
+          {
+            kind: "hero",
+            value: String(s.current),
+            label: `${unit}${s.current === 1 ? "" : "s"} in a row`,
+            caption,
+            tone: doneToday ? "good" : s.atRisk ? "warn" : "neutral",
+            progress: s.longest > 0 ? Math.min(1, s.current / s.longest) : null,
+            action: toggle,
+          },
+          ...(def.size === "small"
+            ? []
+            : [
+                {
+                  kind: "grid" as const,
+                  columns: days.map((day) => ({
+                    day,
+                    label: WEEKDAY_LETTER[isoWeekday(day) - 1] ?? "",
+                    today: day === data.today,
+                  })),
+                  rows: [
+                    {
+                      id: habit.id,
+                      label: "",
+                      cells: days.map((day) => {
+                        const st = statusOn(habit.id, day);
+                        const state: CellState = st
+                          ? st
+                          : !isScheduledOn(habit.schedule, day) || day < habit.startDay
+                            ? "off"
+                            : day < data.today && habit.schedule.type !== "times_per_week"
+                              ? "missed"
+                              : "empty";
+                        return day === data.today ? { day, state, action: toggle } : { day, state };
+                      }),
+                    },
+                  ],
+                },
+              ]),
+        ],
+      };
+    }
+
+    case "countdown": {
+      const year = data.today.slice(0, 4);
+      const custom = isDayString(def.config.date) ? def.config.date : null;
+      const target = custom ?? `${year}-12-31`;
+      const label = str(def.config.label) ?? (custom ? `until ${prettyDay(target)}` : `left in ${year}`);
+      const left = dayToNumber(target) - dayToNumber(data.today);
+      const from = isDayString(def.config.from) ? def.config.from : custom ? null : `${year}-01-01`;
+      const span = from ? dayToNumber(target) - dayToNumber(from) : 0;
+      return {
+        ...base,
+        open: "/",
+        blocks: [
+          {
+            kind: "hero",
+            value: left > 0 ? String(left) : left === 0 ? "Today" : String(-left),
+            label:
+              left > 0
+                ? `day${left === 1 ? "" : "s"} ${label}`
+                : left === 0
+                  ? label
+                  : `days since ${prettyDay(target)}`,
+            caption: custom ? prettyDay(target) : undefined,
+            tone: left <= 3 && left >= 0 ? "warn" : "neutral",
+            progress: from && span > 0 ? Math.min(1, Math.max(0, 1 - left / span)) : null,
+          },
+        ],
+      };
+    }
+
+    case "tap_board": {
+      const limit = def.size === "small" ? 4 : def.size === "medium" ? 4 : 8;
+      type Pick = { habitId?: string; metricId?: string; value?: number };
+      const configured = Array.isArray(def.config.items) ? (def.config.items as Pick[]) : [];
+      const picks: Pick[] = configured.length
+        ? configured
+        : [
+            ...data.habits
+              .filter((h) => h.active && isScheduledOn(h.schedule, data.today))
+              .slice(0, 2)
+              .map((h) => ({ habitId: h.id })),
+            ...data.metrics
+              .filter((m) => (m.quickAdd?.length ?? 0) > 0)
+              .slice(0, 2)
+              .map((m) => ({ metricId: m.id, value: m.quickAdd![0] })),
+          ];
+      const items = picks.slice(0, limit).flatMap((p) => {
+        if (p.habitId) {
+          const h = data.habits.find((x) => x.id === p.habitId);
+          if (!h) return [];
+          const st = statusOn(h.id, data.today);
+          const done = st === "done" || st === "minimum";
+          return [
+            {
+              id: h.id,
+              label: isPrivate(h.areaId) ? PRIVATE_LABEL : h.name,
+              sub: done ? "Done ✓" : "Tap when done",
+              state: (done ? "done" : "open") as "done" | "open",
+              action: { type: "toggle_habit", habitId: h.id, day: data.today } as WidgetAction,
+            },
+          ];
+        }
+        const m = data.metrics.find((x) => x.id === p.metricId);
+        const value = num(p.value) ?? m?.quickAdd?.[0] ?? 1;
+        if (!m) return [];
+        const hidden = isPrivate(m.areaId);
+        const aggregation = (["sum", "last", "max", "min", "avg"] as const).includes(m.aggregation as MetricAggregation)
+          ? (m.aggregation as MetricAggregation)
+          : "sum";
+        const total = dailyValue(
+          data.metricEntries.filter((e) => e.metricId === m.id),
+          data.today,
+          aggregation,
+        );
+        const met = m.dailyTarget != null && meetsDailyTarget(total, m.dailyTarget, m.direction);
+        return [
+          {
+            id: `${m.id}:${value}`,
+            label: `${value > 0 ? "+" : ""}${formatNumber(value)} ${hidden ? "" : m.unit}`.trim(),
+            sub: hidden
+              ? PRIVATE_LABEL
+              : `${m.name} · ${formatNumber(total ?? 0)}${m.dailyTarget != null ? `/${formatNumber(m.dailyTarget)}` : ""}`,
+            state: (met ? "done" : "open") as "done" | "open",
+            action: { type: "log_metric", metricId: m.id, day: data.today, value } as WidgetAction,
+          },
+        ];
+      });
+      if (items.length === 0) return { ...base, open: "/", blocks: [], empty: "Pick habits or trackers to tap" };
+      return { ...base, open: "/", blocks: [{ kind: "tiles", items }] };
+    }
+
+    case "journal_book": {
+      const pages = data.widgetPages ?? [];
+      if (pages.length === 0) return { ...base, open: "/", blocks: [], empty: "No journal pages yet" };
+      const current = Math.min(Math.max(0, Math.trunc(num(def.config.page) ?? 0)), pages.length - 1);
+      const page = pages[current]!;
+      const tabs = pages.map((p, i) => ({
+        label: p.title,
+        color: p.tab,
+        action: { type: "flip_page", page: i } as WidgetAction,
+      }));
+      const sub = (type: WidgetType, config: Record<string, unknown>) =>
+        buildWidgetSnapshot({ ...def, type, config }, data);
+      const text = (t: string, style: "quote" | "body" | "heading" = "body"): WidgetBlock => ({
+        kind: "text",
+        text: t,
+        style,
+      });
+      let content: WidgetSnapshot | { blocks: WidgetBlock[]; empty?: string };
+      switch (page.kind) {
+        case "habit_grid": {
+          const ids = strArray(page.config.habitIds);
+          const days = Math.min(num(page.config.days) ?? 7, def.size === "large" ? 14 : 7);
+          content = sub("habit_grid", { ...(ids?.length ? { habitIds: ids } : {}), days });
+          break;
+        }
+        case "sleep_tracker": {
+          const sleep = data.metrics.find((m) => m.key === "sleep" || /sleep/i.test(m.name));
+          content = sleep
+            ? sub("tracker", { metricId: sleep.id, days: 7 })
+            : { blocks: [text("Add a sleep tracker to see your nights here.")] };
+          break;
+        }
+        case "quote_list": {
+          const key = str(page.config.collection);
+          const collection = (data.quoteCollections ?? []).find((c) => c.key === key || c.id === key);
+          const pool = data.quotes
+            .filter((q) => !collection || q.collectionId === collection.id)
+            .sort((a, b) => a.id.localeCompare(b.id));
+          const count = Math.min(pool.length, def.size === "small" ? 1 : def.size === "medium" ? 2 : 4);
+          const start = pool.length ? dayToNumber(data.today) % pool.length : 0;
+          content = {
+            blocks: Array.from({ length: count }, (_, i) => text(pool[(start + i) % pool.length]!.text, "quote")),
+            empty: "No affirmations yet",
+          };
+          break;
+        }
+        case "todo":
+          content = sub("todo", { source: "open" });
+          break;
+        case "today_plan": {
+          const plan = sub("todo", { source: "top3" });
+          content = plan.blocks.length ? plan : sub("schedule", {});
+          break;
+        }
+        case "journal_latest":
+          content = { blocks: [text("Three good things about today?", "heading"), text("Tap to write them down.")] };
+          break;
+        default:
+          content = { blocks: [text("Today's page is waiting.", "heading"), text("Tap to open your journal.")] };
+      }
+      return {
+        ...base,
+        title: page.title,
+        open: "/",
+        blocks: [{ kind: "pages", current, tabs }, ...content.blocks],
+        ...(content.blocks.length === 0 ? { empty: content.empty ?? "Nothing here yet" } : {}),
+      };
+    }
   }
 }
 
@@ -543,5 +832,25 @@ export function widgetDependencies(type: WidgetType): readonly string[] {
       return ["task", "day_plan", "habit", "habit_log", "area", "setting"];
     case "quote":
       return ["quote"];
+    case "streak":
+      return ["habit", "habit_log", "area", "setting"];
+    case "countdown":
+      return [];
+    case "tap_board":
+      return ["habit", "habit_log", "metric", "metric_entry", "area", "setting"];
+    case "journal_book":
+      return [
+        "widget_page",
+        "habit",
+        "habit_log",
+        "metric",
+        "metric_entry",
+        "task",
+        "day_plan",
+        "quote",
+        "quote_collection",
+        "area",
+        "setting",
+      ];
   }
 }

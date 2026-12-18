@@ -3,13 +3,13 @@
   "configurations": [
     {
       "name": "lifeos-web",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "apps/app", "run", "web", "--", "--port", "8081"],
+      "runtimeExecutable": "C:\\Program Files\\nodejs\\node.exe",
+      "runtimeArgs": ["node_modules/expo/bin/cli", "start", "apps/app", "--web", "--port", "8081"],
       "port": 8081
     },
     {
       "name": "lifeos-dist",
-      "runtimeExecutable": "node",
+      "runtimeExecutable": "C:\\Program Files\\nodejs\\node.exe",
       "runtimeArgs": ["scripts/serve-dist.mjs", "8090"],
       "port": 8090
     }

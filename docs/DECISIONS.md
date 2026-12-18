@@ -49,6 +49,8 @@ Small decisions are made and logged here; expensive-to-reverse ones wait for the
 | D-043 | Desktop app = Tauri 2 shell around the web build, native SQLite | Accepted (spike before desktop work) |
 | D-044 | iOS/macOS builds wait for Apple tooling (product phase) | Accepted |
 | D-045 | Web: one tab owns the database; "Use here" hands it over | Accepted |
+| D-046 | Android home-screen widgets share the app's store; placements are device-local; tap-only | Accepted |
+| D-047 | Supabase through a small fetch client, not supabase-js | Accepted |
 
 ---
 
@@ -336,4 +338,24 @@ The tab holding the Web Lock `lifeos-db` owns the database. Other tabs show "Lif
 The owner finishes pending writes and reloads. Tested: closing the connection alone doesn't free the OPFS handles, because the worker keeps them; unloading does. The new tab then takes the lock and retries opening briefly.
 
 Pop-out widget windows never open the database; they render snapshots from the owning tab. Native apps and the desktop app aren't affected.
+
+### D-046 Android home-screen widgets share the app's store — Accepted
+
+`react-native-android-widget` runs widget taps as headless JS in the app's process. The task handler and the chooser screen use the same module-level store the app opens (`sharedStore()`), so a tap from the home screen and a tap in the app go through one in-memory store, one outbox and one SQLite connection. When the app isn't running, the first tap opens the database the same way the app does.
+
+Which LifeOS widget a home-screen widget shows, and which journal page it's on, is device-local (`meta`), not a synced record: Android widget ids mean nothing on another device.
+
+Tap-only on purpose: the owner asked for swiping (2026-12-19). Android widgets (RemoteViews) don't take gestures, so every swipe became a tap target instead (page arrows, sticky-note tabs, one-tap tiles).
+
+Build: Node 22.13+ is needed (Expo SDK 58); the laptop now has Node 26. The APK is built locally with Gradle (`assembleRelease`, debug-signed, arm64), at no cost and without EAS.
+
+### D-047 Supabase through a small fetch client, not supabase-js — Accepted
+
+Sync needs four auth calls (sign in, sign up, refresh, password reset) and two data calls (`sync_push`, read `records` after a cursor). A ~250-line client on plain `fetch` does that the same way on the web, Android and in Node tests:
+
+- no SDK, so no AsyncStorage, URL polyfill or auto-refresh timers to set up on React Native;
+- the session is stored in device-local `meta`;
+- it's tested against `MemoryServer` through a fake of Supabase's auth and REST endpoints, including token refresh, a 401 retry, a rejected refresh token, and two accounts staying apart.
+
+If sync later needs Realtime or Storage uploads (vision board, D-028), revisit and add `@supabase/supabase-js` then.
 

@@ -346,12 +346,134 @@ describe("engine contract", () => {
       expect(snap.widgetId).toBe(`w-${type}`);
       expect(snap.day).toBe(TODAY);
       expect(snap.blocks.length > 0 || !!snap.empty).toBe(true);
-      expect(widgetDependencies(type).length).toBeGreaterThan(0);
+      // A countdown only depends on the date.
+      if (type !== "countdown") expect(widgetDependencies(type).length).toBeGreaterThan(0);
     }
   });
 
   it("snapshots are plain JSON (they cross process and platform boundaries)", () => {
     const snap = buildWidgetSnapshot(def("habits"), data({ habits: [habit("a")] }));
     expect(JSON.parse(JSON.stringify(snap))).toEqual(snap);
+  });
+});
+
+describe("streak widget", () => {
+  it("shows the streak, warns when one miss puts it at risk, and ticks today", () => {
+    const d = data({
+      habits: [habit("walk", { startDay: "2026-12-10" })],
+      habitLogs: [
+        { habitId: "walk", day: "2026-12-14", status: "done" },
+        { habitId: "walk", day: "2026-12-15", status: "done" },
+        { habitId: "walk", day: "2026-12-16", status: "done" },
+      ],
+    });
+    const snap = buildWidgetSnapshot(def("streak", { habitId: "walk" }), d);
+    const hero = block(snap.blocks, "hero");
+    expect(hero).toMatchObject({ value: "3", label: "days in a row", tone: "warn" });
+    expect(hero.caption).toMatch(/Never miss twice/);
+    expect(hero.action).toEqual({ type: "toggle_habit", habitId: "walk", day: TODAY });
+    const row = block(snap.blocks, "grid").rows[0]!;
+    expect(row.cells.map((c) => c.state)).toEqual(["missed", "missed", "done", "done", "done", "missed", "empty"]);
+    expect(row.cells.at(-2)?.state).toBe("missed");
+    expect(row.cells.at(-1)?.action).toBeDefined();
+  });
+
+  it("is good-toned once done today and has no grid when small", () => {
+    const d = data({ habits: [habit("walk")], habitLogs: [{ habitId: "walk", day: TODAY, status: "minimum" }] });
+    const snap = buildWidgetSnapshot(def("streak", { habitId: "walk" }, "small"), d);
+    expect(block(snap.blocks, "hero").tone).toBe("good");
+    expect(snap.blocks.some((b) => b.kind === "grid")).toBe(false);
+  });
+});
+
+describe("countdown widget", () => {
+  it("defaults to days left in the year with the year's progress as a ring", () => {
+    const hero = block(buildWidgetSnapshot(def("countdown"), data()).blocks, "hero");
+    expect(hero).toMatchObject({ value: "13", label: "days left in 2026" });
+    expect(hero.progress).toBeCloseTo(1 - 13 / 364);
+  });
+
+  it("counts to a chosen date, says Today on the day, and counts up afterwards", () => {
+    const at = (today: string) =>
+      block(
+        buildWidgetSnapshot(def("countdown", { date: "2026-12-26", label: "to the year-end review" }), data({ today }))
+          .blocks,
+        "hero",
+      );
+    expect(at(TODAY)).toMatchObject({
+      value: "8",
+      label: "days to the year-end review",
+      caption: "26 Dec",
+      progress: null,
+    });
+    expect(at("2026-12-25")).toMatchObject({ value: "1", label: "day to the year-end review", tone: "warn" });
+    expect(at("2026-12-26").value).toBe("Today");
+    expect(at("2026-12-28")).toMatchObject({ value: "2", label: "days since 26 Dec" });
+  });
+});
+
+describe("tap board widget", () => {
+  const water = {
+    id: "water",
+    name: "Water",
+    unit: "ml",
+    dailyTarget: 1000,
+    direction: "higher_better" as const,
+    quickAdd: [250],
+  };
+
+  it("builds tiles for chosen habits and tracker buttons", () => {
+    const snap = buildWidgetSnapshot(
+      def("tap_board", { items: [{ habitId: "read" }, { metricId: "water", value: 500 }, { habitId: "gone" }] }),
+      data({
+        habits: [habit("read")],
+        habitLogs: [{ habitId: "read", day: TODAY, status: "done" }],
+        metrics: [water],
+        metricEntries: [{ metricId: "water", day: TODAY, value: 500, at: 1 }],
+      }),
+    );
+    const tiles = block(snap.blocks, "tiles").items;
+    expect(tiles).toHaveLength(2);
+    expect(tiles[0]).toMatchObject({ label: "read", state: "done", sub: "Done ✓" });
+    expect(tiles[1]).toMatchObject({ label: "+500 ml", sub: "Water · 500/1000", state: "open" });
+    expect(tiles[1]?.action).toEqual({ type: "log_metric", metricId: "water", day: TODAY, value: 500 });
+  });
+
+  it("suggests due habits and quick-add trackers when nothing is chosen", () => {
+    const snap = buildWidgetSnapshot(
+      def("tap_board"),
+      data({ habits: [habit("a"), habit("b"), habit("c")], metrics: [water] }),
+    );
+    expect(block(snap.blocks, "tiles").items.map((t) => t.id)).toEqual(["a", "b", "water:250"]);
+  });
+});
+
+describe("journal book widget", () => {
+  const pages = [
+    { id: "p1", kind: "habit_grid", title: "Habits", tab: "#9BD7A4", config: { days: 14 } },
+    { id: "p2", kind: "quote_list", title: "Affirmations", tab: "#F5D58A", config: { collection: "affirmations" } },
+    { id: "p3", kind: "journal_entry", title: "Journal", tab: "#B9DDE0", config: {} },
+  ];
+
+  it("shows tabs for every page and the current page's content", () => {
+    const d = data({
+      habits: [habit("read")],
+      widgetPages: pages,
+      quoteCollections: [{ id: "c1", key: "affirmations", name: "Affirmations" }],
+      quotes: [
+        { id: "q1", text: "I keep promises to myself.", collectionId: "c1" },
+        { id: "q2", text: "Other", collectionId: "c2" },
+      ],
+    });
+    const first = buildWidgetSnapshot(def("journal_book"), d);
+    const tabs = block(first.blocks, "pages");
+    expect(tabs.current).toBe(0);
+    expect(tabs.tabs.map((t) => t.label)).toEqual(["Habits", "Affirmations", "Journal"]);
+    expect(tabs.tabs[2]?.action).toEqual({ type: "flip_page", page: 2 });
+    expect(block(first.blocks, "grid").columns).toHaveLength(7); // medium caps 14 days to 7
+    const second = buildWidgetSnapshot(def("journal_book", { page: 1 }), d);
+    expect(second.title).toBe("Affirmations");
+    expect(block(second.blocks, "text").text).toBe("I keep promises to myself.");
+    expect(buildWidgetSnapshot(def("journal_book", { page: 99 }), d).title).toBe("Journal");
   });
 });

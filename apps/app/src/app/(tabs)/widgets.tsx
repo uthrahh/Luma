@@ -3,9 +3,12 @@ import {
   type WidgetAction,
   type WidgetDefinition,
   type WidgetSize,
+  type WidgetTheme,
   type WidgetType,
+  WIDGET_THEMES,
   WIDGET_TYPES,
   buildWidgetSnapshot,
+  isWidgetTheme,
   isWidgetType,
   settingId,
 } from "@lifeos/domain";
@@ -17,6 +20,8 @@ import { widgetContext, widgetWindowsSupported } from "../../lib/widget-bridge";
 import { Button, Card, Screen, Section, T } from "../../ui/kit";
 import { radius, space, useTheme } from "../../ui/theme";
 import { WIDGET_DIMENSIONS, WidgetView } from "../../ui/widget-view";
+import { homeScreenWidgetsSupported, pinToHomeScreen } from "../../widgets/android-host";
+import { THEME_LABELS, widgetPalette } from "../../widgets/themes";
 
 const TYPE_INFO: Record<WidgetType, { label: string; hint: string; size: WidgetSize }> = {
   habits: { label: "Habits", hint: "Today's habits to tick off", size: "medium" },
@@ -27,6 +32,10 @@ const TYPE_INFO: Record<WidgetType, { label: string; hint: string; size: WidgetS
   goal: { label: "Goal", hint: "Progress of a goal and its parts", size: "medium" },
   now: { label: "What now?", hint: "The one thing to do next", size: "small" },
   quote: { label: "Quote", hint: "Quote of the day", size: "small" },
+  streak: { label: "Streak", hint: "One habit's streak in a ring; tap to tick today", size: "small" },
+  countdown: { label: "Countdown", hint: "Days left until a date (or in the year)", size: "small" },
+  tap_board: { label: "Tap board", hint: "Big one-tap buttons for habits and trackers", size: "medium" },
+  journal_book: { label: "Journal book", hint: "Your journal pages with sticky-note tabs to flip", size: "large" },
 };
 
 /** Every kind a widget can read: previews refresh when any of them change. */
@@ -42,11 +51,20 @@ const WIDGET_KINDS = [
   "day_plan",
   "goal_node",
   "quote",
+  "quote_collection",
+  "widget_page",
   "area",
   "setting",
 ] as const;
 
-type Draft = { id: string | null; name: string; type: WidgetType; size: WidgetSize; config: Record<string, unknown> };
+type Draft = {
+  id: string | null;
+  name: string;
+  type: WidgetType;
+  size: WidgetSize;
+  theme: WidgetTheme;
+  config: Record<string, unknown>;
+};
 
 function useMinuteTick(): number {
   const [tick, setTick] = useState(0);
@@ -90,6 +108,8 @@ export default function WidgetsScreen() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Open journal page per widget preview. */
+  const [pages, setPages] = useState<Record<string, number>>({});
 
   const widgets = useRecords("widget");
   const ordered = useMemo(
@@ -104,13 +124,25 @@ export default function WidgetsScreen() {
 
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
   const act = useCallback(
-    (action: WidgetAction) => {
+    (action: WidgetAction, widgetId?: string) => {
       setError(null);
       if (action.type === "open") return router.push(action.route as never);
+      if (action.type === "flip_page") {
+        if (widgetId) setPages((p) => ({ ...p, [widgetId]: action.page }));
+        return;
+      }
       applyWidgetAction(store, action).catch(fail);
     },
     [store, router],
   );
+
+  const pin = async (id: string, size: WidgetSize) => {
+    setError(null);
+    const ok = await pinToHomeScreen(store, id, size).catch(() => false);
+    if (!ok) {
+      setError("Your launcher can't add widgets from apps. Long-press the home screen → Widgets → LifeOS instead.");
+    }
+  };
 
   const save = async (d: Draft) => {
     setError(null);
@@ -119,7 +151,14 @@ export default function WidgetsScreen() {
       const order = existing?.data.order ?? Math.max(0, ...ordered.map((w) => (w.data.order ?? 0) + 1));
       await store.put(
         "widget",
-        { name: d.name.trim() || TYPE_INFO[d.type].label, type: d.type, size: d.size, config: d.config, order },
+        {
+          name: d.name.trim() || TYPE_INFO[d.type].label,
+          type: d.type,
+          size: d.size,
+          theme: d.theme,
+          config: d.config,
+          order,
+        },
         d.id ?? undefined,
       );
       setDraft(null);
@@ -161,13 +200,13 @@ export default function WidgetsScreen() {
 
       <Card style={{ marginTop: space.lg, gap: space.sm }}>
         <T variant="small">
-          {widgetWindowsSupported
-            ? "On this computer: Pop out opens a widget in its own small window. Keep on top makes it float over other apps (Chrome and Edge)."
-            : "Home-screen widgets for this phone arrive with the Android build (Phase 5). Until then, use them here."}
+          {homeScreenWidgetsSupported
+            ? "Add to home screen puts a widget on your home screen, and you can tap it right there. Or long-press your home screen → Widgets → LifeOS and pick what it shows."
+            : widgetWindowsSupported
+              ? "On this computer: Pop out opens a widget in its own small window. Keep on top makes it float over other apps (Chrome and Edge)."
+              : "Use your widgets here; home-screen widgets for this phone come with its app build."}
         </T>
-        <T variant="small">
-          Coming next: the Android home-screen widget and a desktop app that pins widgets to your desktop (Phase 5).
-        </T>
+        {widgetWindowsSupported && <T variant="small">Coming next: a desktop app that pins widgets to your desktop.</T>}
         <View style={styles.switchRow}>
           <View style={{ flex: 1 }}>
             <T>Hide private areas in widgets</T>
@@ -196,7 +235,14 @@ export default function WidgetsScreen() {
           label="+ New widget"
           style={{ marginTop: space.lg }}
           onPress={() =>
-            setDraft({ id: null, name: TYPE_INFO.habits.label, type: "habits", size: "medium", config: {} })
+            setDraft({
+              id: null,
+              name: TYPE_INFO.habits.label,
+              type: "habits",
+              size: "medium",
+              theme: "auto",
+              config: {},
+            })
           }
         />
       )}
@@ -223,15 +269,26 @@ export default function WidgetsScreen() {
                 name: w.data.name,
                 type: w.data.type as WidgetType,
                 size: w.data.size,
+                theme: isWidgetTheme(w.data.theme) ? w.data.theme : "auto",
                 config: w.data.config,
               };
-              const snapshot = buildWidgetSnapshot(def, data);
+              const snapshot = buildWidgetSnapshot(
+                pages[w.id] === undefined ? def : { ...def, config: { ...def.config, page: pages[w.id] } },
+                data,
+              );
               return (
                 <View key={w.id} style={{ gap: space.sm }}>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                    <WidgetView snapshot={snapshot} onAction={act} onOpen={(route) => act({ type: "open", route })} />
+                    <WidgetView
+                      snapshot={snapshot}
+                      onAction={(action) => act(action, w.id)}
+                      onOpen={(route) => act({ type: "open", route })}
+                    />
                   </ScrollView>
                   <View style={styles.wrap}>
+                    {homeScreenWidgetsSupported && (
+                      <Chip label="Add to home screen" selected onPress={() => pin(w.id, w.data.size)} />
+                    )}
                     {widgetWindowsSupported && <Chip label="Pop out" onPress={() => popOut(w.id, w.data.size)} />}
                     {pipApi() && <Chip label="Keep on top" onPress={() => keepOnTop(w.id, w.data.size).catch(fail)} />}
                     <Chip
@@ -242,6 +299,7 @@ export default function WidgetsScreen() {
                           name: w.data.name,
                           type: def.type,
                           size: def.size,
+                          theme: def.theme ?? "auto",
                           config: { ...def.config },
                         })
                       }
@@ -266,21 +324,43 @@ export default function WidgetsScreen() {
 
 /** One-tap starter widgets built from what this user has; each disappears once added. */
 function useSuggestions(): Omit<Draft, "id">[] {
-  return useDerived(["habit", "metric", "goal_node", "widget"], (s) => {
+  return useDerived(["habit", "metric", "goal_node", "widget", "widget_page"], (s) => {
     const out: Omit<Draft, "id">[] = [
-      { name: "Today's habits", type: "habits", size: "medium", config: {} },
-      { name: "To-do today", type: "todo", size: "medium", config: { source: "today" } },
-      { name: "What now?", type: "now", size: "small", config: {} },
+      { name: "Today's habits", type: "habits", size: "medium", theme: "auto", config: {} },
+      { name: "Tap board", type: "tap_board", size: "medium", theme: "sunrise", config: {} },
+      { name: "Days left this year", type: "countdown", size: "small", theme: "ocean", config: {} },
+      { name: "To-do today", type: "todo", size: "medium", theme: "auto", config: { source: "today" } },
+      { name: "What now?", type: "now", size: "small", theme: "ink", config: {} },
     ];
-    if (s.list("habit").length > 0) {
-      out.push({ name: "Habit grid", type: "habit_grid", size: "large", config: { days: 7 } });
+    if (s.list("widget_page").length > 0) {
+      out.push({ name: "Journal", type: "journal_book", size: "large", theme: "paper", config: {} });
+    }
+    const habit = s.list("habit").find((h) => h.data.active !== false);
+    if (habit) {
+      out.push({ name: "Habit grid", type: "habit_grid", size: "large", theme: "auto", config: { days: 7 } });
+      out.push({
+        name: `${habit.data.name} streak`,
+        type: "streak",
+        size: "small",
+        theme: "forest",
+        config: { habitId: habit.id },
+      });
     }
     const metric = s.findByKey("metric", "water") ?? s.list("metric")[0];
-    if (metric) out.push({ name: metric.data.name, type: "tracker", size: "small", config: { metricId: metric.id } });
+    if (metric) {
+      out.push({
+        name: metric.data.name,
+        type: "tracker",
+        size: "small",
+        theme: "ocean",
+        config: { metricId: metric.id },
+      });
+    }
     const root = s.list("goal_node").find((g) => g.data.parentId === null && g.data.status === "active");
-    if (root) out.push({ name: root.data.title, type: "goal", size: "medium", config: { nodeId: root.id } });
-    out.push({ name: "Today's schedule", type: "schedule", size: "medium", config: {} });
-    out.push({ name: "Quote of the day", type: "quote", size: "small", config: {} });
+    if (root)
+      out.push({ name: root.data.title, type: "goal", size: "medium", theme: "auto", config: { nodeId: root.id } });
+    out.push({ name: "Today's schedule", type: "schedule", size: "medium", theme: "auto", config: {} });
+    out.push({ name: "Quote of the day", type: "quote", size: "small", theme: "paper", config: {} });
     const added = new Set(s.list("widget").map((w) => `${w.data.type}|${JSON.stringify(w.data.config)}`));
     return out.filter((d) => !added.has(`${d.type}|${JSON.stringify(d.config)}`));
   });
@@ -329,7 +409,28 @@ function WidgetEditor({
       ? "Choose a tracker"
       : draft.type === "goal" && !c.nodeId
         ? "Choose a goal"
-        : null;
+        : draft.type === "streak" && !c.habitId
+          ? "Choose a habit"
+          : draft.type === "countdown" && typeof c.date === "string" && !/^\d{4}-\d{2}-\d{2}$/.test(c.date)
+            ? "Write the date as YYYY-MM-DD"
+            : null;
+
+  type BoardItem = { habitId?: string; metricId?: string; value?: number };
+  const boardItems: BoardItem[] = Array.isArray(c.items) ? (c.items as BoardItem[]) : [];
+  const onBoard = (item: BoardItem) =>
+    boardItems.some((b) =>
+      item.habitId ? b.habitId === item.habitId : b.metricId === item.metricId && b.value === item.value,
+    );
+  const toggleBoard = (item: BoardItem) =>
+    setConfig({
+      ...c,
+      items: onBoard(item)
+        ? boardItems.filter(
+            (b) =>
+              !(item.habitId ? b.habitId === item.habitId : b.metricId === item.metricId && b.value === item.value),
+          )
+        : [...boardItems, item].slice(0, 8),
+    });
 
   const preview = buildWidgetSnapshot(
     {
@@ -337,6 +438,7 @@ function WidgetEditor({
       name: draft.name || TYPE_INFO[draft.type].label,
       type: draft.type,
       size: draft.size,
+      theme: draft.theme,
       config: c,
     },
     data,
@@ -362,6 +464,91 @@ function WidgetEditor({
         </View>
         <T variant="small">{TYPE_INFO[draft.type].hint}</T>
       </Field>
+
+      {draft.type === "streak" && (
+        <Field label="Habit">
+          <View style={styles.wrap}>
+            {habits
+              .filter((h) => h.data.active !== false)
+              .map((h) => (
+                <Chip
+                  key={h.id}
+                  label={h.data.name}
+                  selected={c.habitId === h.id}
+                  onPress={() => setConfig({ habitId: h.id }, `${h.data.name} streak`)}
+                />
+              ))}
+            {habits.length === 0 && <T variant="small">No habits yet.</T>}
+          </View>
+        </Field>
+      )}
+
+      {draft.type === "countdown" && (
+        <>
+          <Field label="Count down to (YYYY-MM-DD; empty = end of this year)">
+            <TextInput
+              value={typeof c.date === "string" ? c.date : ""}
+              onChangeText={(date) => {
+                const { date: _d, ...rest } = c;
+                setConfig(date.trim() ? { ...rest, date: date.trim() } : rest);
+              }}
+              placeholder="2026-12-26"
+              placeholderTextColor={t.muted}
+              autoCapitalize="none"
+              style={[styles.input, { borderColor: t.line, color: t.text }]}
+              accessibilityLabel="Countdown date"
+            />
+          </Field>
+          <Field label="Label (optional)">
+            <TextInput
+              value={typeof c.label === "string" ? c.label : ""}
+              onChangeText={(label) => {
+                const { label: _l, ...rest } = c;
+                setConfig(label.trim() ? { ...rest, label } : rest);
+              }}
+              placeholder="to the year-end review"
+              placeholderTextColor={t.muted}
+              style={[styles.input, { borderColor: t.line, color: t.text }]}
+              accessibilityLabel="Countdown label"
+            />
+          </Field>
+        </>
+      )}
+
+      {draft.type === "tap_board" && (
+        <Field label="Buttons (none picked = today's first habits and trackers)">
+          <View style={styles.wrap}>
+            {metrics.flatMap((m) => {
+              const values = Array.isArray(m.data.quickAdd) ? (m.data.quickAdd as number[]) : [1];
+              return values.map((value) => (
+                <Chip
+                  key={`${m.id}:${value}`}
+                  label={`${m.data.name} +${value}`}
+                  selected={onBoard({ metricId: m.id, value })}
+                  onPress={() => toggleBoard({ metricId: m.id, value })}
+                />
+              ));
+            })}
+            {habits
+              .filter((h) => h.data.active !== false)
+              .map((h) => (
+                <Chip
+                  key={h.id}
+                  label={h.data.name}
+                  selected={onBoard({ habitId: h.id })}
+                  onPress={() => toggleBoard({ habitId: h.id })}
+                />
+              ))}
+          </View>
+        </Field>
+      )}
+
+      {draft.type === "journal_book" && (
+        <T variant="small">
+          Shows your journal pages (habits, sleep, affirmations, gratitude, to-do, today, journal). Flip with the arrows
+          or the coloured tabs.
+        </T>
+      )}
 
       {draft.type === "habits" && (
         <Field label="Which habits">
@@ -543,6 +730,38 @@ function WidgetEditor({
         </View>
       </Field>
 
+      <Field label="Look">
+        <View style={styles.wrap}>
+          {WIDGET_THEMES.map((theme) => {
+            const p = widgetPalette(theme, false);
+            return (
+              <Pressable
+                key={theme}
+                accessibilityRole="button"
+                accessibilityLabel={`${THEME_LABELS[theme]} theme`}
+                accessibilityState={{ selected: draft.theme === theme }}
+                onPress={() => set({ theme })}
+                style={[
+                  styles.chip,
+                  {
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
+                    borderColor: draft.theme === theme ? t.accent : t.line,
+                    backgroundColor: draft.theme === theme ? t.accentSoft : "transparent",
+                  },
+                ]}
+              >
+                <View style={[styles.swatch, { backgroundColor: p.bg, borderColor: p.bg2 }]} />
+                <T variant="small" style={{ fontWeight: draft.theme === theme ? "700" : "500" }}>
+                  {THEME_LABELS[theme]}
+                </T>
+              </Pressable>
+            );
+          })}
+        </View>
+      </Field>
+
       <Field label="Name">
         <TextInput
           value={draft.name}
@@ -621,4 +840,5 @@ const styles = StyleSheet.create({
   chip: { borderWidth: 1, borderRadius: radius.sm, paddingHorizontal: 12, minHeight: 36, justifyContent: "center" },
   input: { borderWidth: 1, borderRadius: radius.sm, paddingHorizontal: 12, minHeight: 44, fontSize: 16 },
   switchRow: { flexDirection: "row", alignItems: "center", gap: space.md, marginTop: space.xs },
+  swatch: { width: 16, height: 16, borderRadius: 8, borderWidth: 3 },
 });

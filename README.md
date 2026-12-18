@@ -4,8 +4,8 @@ A personal, offline-first life planner for phone and laptop: habits, nested goal
 
 **Status:** Phase 1 (foundation) in progress.
 
-- **Done:** data layer, sync engine and the web app shell.
-- **Next:** Android build and live sync.
+- **Done:** data layer, sync engine, the web app shell, user-made widgets (web pop-out and Android home screen).
+- **Next:** live sync.
 - **Plan:** [docs/SPEC.md](docs/SPEC.md).
 
 This repository used to hold **Luma**, an earlier Next.js version. Its code is preserved at the tag [`luma-v1`](https://github.com/uthrahh/Luma/tree/luma-v1).
@@ -20,6 +20,19 @@ npm run web            # opens http://localhost:8081
 ```
 
 Your data lives in the browser's private storage for that address (SQLite in OPFS). Use **Settings → Export backup** to keep a copy.
+
+## Build the Android app
+
+Needs the Android SDK and JDK 17 or 21. The APK is debug-signed, for your own phone.
+
+```bash
+cd apps/app
+npx expo prebuild -p android
+cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+Then long-press the home screen → **Widgets** → **LifeOS**, or use **Add to home screen** on the app's Widgets screen.
 
 ## Load your personal setup
 

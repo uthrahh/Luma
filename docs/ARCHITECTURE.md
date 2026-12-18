@@ -36,7 +36,7 @@ The local database is the source of truth on each device. Supabase is a replica 
 | Local DB | expo-sqlite (native SQLite; WASM `wa-sqlite` + OPFS on web) | 58.0.19 | Same SQL, schema and migrations everywhere (D-004) |
 | Data shapes / migrations | Zod schemas per record kind + small hand-written SQL migrations | zod 4.6 | One generic record store (D-040) |
 | Read model | Zustand store hydrated from SQLite | — | Sub-100 ms logging (D-006) |
-| Sync + auth | Supabase (Postgres, Auth, RLS, Storage), `@supabase/supabase-js` | 2.120.1 | Free tier; custom outbox + LWW sync (D-007) |
+| Sync + auth | Supabase (Postgres, Auth, RLS, Storage) through a small fetch client (`packages/data/src/supabase.ts`, D-047) | — | Free tier; custom outbox + LWW sync (D-007) |
 | Widget engine | `packages/domain/src/widgets.ts`: widget definitions → platform-neutral snapshots | — | One engine, many renderers (D-042) |
 | Android widget | `react-native-android-widget` | 0.26.1 | JSX → RemoteViews, click handlers in headless JS |
 | iOS / macOS widget | `@bacons/apple-targets` + SwiftUI WidgetKit + App Intents | 5.0.0 | Product phase: needs a Mac or EAS cloud build + Apple Developer account (D-044) |
@@ -205,7 +205,10 @@ Every server row has `server_seq bigint`, assigned from a sequence by trigger on
 ### 5.5 Auth and first sync
 
 - The app opens straight into local data. No account is needed.
-- **Settings → Sync** offers email + password sign-in (Supabase Auth). On first sign-in on a second device, both datasets merge using the rules above; seed rows dedupe through deterministic ids.
+- **Settings → Sync** offers email + password sign-in, account creation and password reset (Supabase Auth). On first sign-in on a second device, both datasets merge using the rules above; seed rows dedupe through deterministic ids.
+- The session (access + refresh token) is kept in the device-local `meta` table, next to the data it unlocks. The client refreshes the access token a minute before it expires, and once more on a 401. A refresh token the server rejects signs the device out; local data stays.
+- **One account per device:** the first account to sign in is remembered (`meta.sync_account`). Another account can't sign in on that device, so two people's data never merge by accident.
+- **When sync runs** (`apps/app/src/lib/sync.ts`): on opening the app, when it comes back to the front, 2 s after a local change, and every 60 s while it's in front. Home-screen widget taps made while the app is closed sync the next time it opens. With no connection it shows "Offline" and keeps the outbox.
 - RLS on every table: `user_id = auth.uid()` for select, insert, update and delete. Sync functions are `security invoker`, so RLS applies.
 
 ### 5.6 Free-tier pausing
@@ -298,13 +301,15 @@ A "not now" button skips to the next suggestion for 2 hours.
 
 - **Definition** (record kind `widget`, user data, D-042):
   `{ name, type, size, config, theme }`.
-  - `type` is one of `habits`, `habit_grid`, `tracker`, `todo`, `schedule`, `goal`, `now`, `quote`, `journal_book`.
+  - `type` is one of `habits`, `habit_grid`, `tracker`, `todo`, `schedule`, `goal`, `now`, `quote`, `streak`, `countdown`, `tap_board`, `journal_book`.
+  - `theme` is one of `auto`, `paper`, `ink`, `sunrise`, `ocean`, `forest`. Each renderer maps it to the same palette (`apps/app/src/widgets/themes.ts`); `auto` renders light and dark versions and the system picks.
   - `config` names what it shows (which habits, which tracker, which goal, …).
   - New types are added in code; new widgets are made by the user.
 - **Snapshot** (computed, never stored as truth): a small JSON object built by the pure function `buildWidgetSnapshot(definition, data, today)` in `packages/domain`.
-  - It is made of generic **blocks**: `checklist`, `metric`, `progress`, `grid`, `timeline`, `text`, `pages`.
-  - Each renderer only has to draw these 7 block kinds, so every widget type works on every platform as soon as its blocks do.
-  - Items carry **actions**: `toggle_habit`, `log_metric`, `complete_task`, `open` (a deep link such as `lifeos://goals/<id>`).
+  - It is made of generic **blocks**: `checklist`, `metric`, `progress`, `grid`, `timeline`, `text`, `hero` (a big number in a ring), `tiles` (big tap buttons), `pages` (journal tabs).
+  - Each renderer only has to draw these 9 block kinds, so every widget type works on every platform as soon as its blocks do.
+  - Items carry **actions**: `toggle_habit`, `log_metric`, `complete_task`, `open` (a deep link such as `lifeos://goals/<id>`), `flip_page`.
+  - `flip_page` changes only what one placed widget shows, so renderers handle it themselves (Android stores the page per home-screen widget in device-local `meta`; previews and web windows keep it in memory). It never touches user data.
 - **Renderers** draw snapshots: the in-app preview, the web pop-out window, Android home-screen widgets, desktop widget windows, and later iOS/macOS WidgetKit.
 - **Actions** run through one function, `applyWidgetAction(store, action)` in `packages/data`. It does the same write the app makes for the same tap, so widget taps get the same deterministic ids, outbox entries and sync.
 
@@ -332,12 +337,16 @@ A "not now" button skips to the next suggestion for 2 hours.
 ### 9.4 Android home screen (`react-native-android-widget`)
 
 - **Widget sizes:** one provider per size (small 2×2, medium 4×2, large 4×4) appears in the launcher's widget picker.
-- **Choosing what to show:** placing a provider opens a configuration screen listing your widget definitions. The choice is stored per Android widget id (`widget_instance` setting: appWidgetId → definition id). Long-press → reconfigure changes it later.
-- **Rendering:** JSX (`FlexWidget`, `TextWidget`, `SvgWidget`, `ImageWidget`) per block kind. Lists are capped to what fits.
-- **Taps:** they run the widget task handler (headless JS in the app process). It opens the same SQLite database, calls `applyWidgetAction`, rebuilds the snapshot and re-renders. Sync happens the next time the app runs.
-- **Journal book:** arrow buttons and sticky-note tabs flip pages by storing the page index and re-rendering. Ruled lines and the hand-drawn grid are SVG with jittered strokes. Paper is a bundled texture.
-- **Can't do:** swipe gestures, page-flip animation, scrolling on every launcher.
-- *(spike, start of Phase 5)*: handwriting font in `TextWidget` and SVG quality on OxygenOS's launcher. Fallback: render the page as one bitmap with tap zones.
+Code: `apps/app/src/widgets/` (`android-host.tsx`, `android-render.tsx`, `ConfigureWidget.tsx`, `themes.ts`, `svg.ts`), registered from the app entry `apps/app/index.ts` before Expo Router starts.
+
+- **Widget sizes:** one provider per size (`LifeOSSmall` 2×2, `LifeOSWide` 4×2, `LifeOSLarge` 4×4, all resizable) appears in the launcher's widget picker. The snapshot size follows the space the launcher actually gives the widget.
+- **Choosing what to show:** placing a provider opens `ConfigureWidget`, listing your widget definitions plus four starters. The choice is stored per Android widget id in device-local `meta` (`placed_widget:<appWidgetId>`), never synced, because widget ids belong to one phone. Long-press → reconfigure changes it later.
+- **Add to home screen** (in the app): `requestPinWidget` for the widget's size. The app first stores a short-lived "pending pin" (5 minutes); the new home-screen widget binds to it on `WIDGET_ADDED`, and the chooser lists it first.
+- **Rendering:** JSX (`FlexWidget`, `TextWidget`, `SvgWidget`, `OverlapWidget`) per block kind. Rings are SVG arcs, gradients use `backgroundGradient`, and the Paper look puts an SVG of slightly wobbly ruled lines and a margin under the content. Lists are capped to what fits.
+- **Taps:** they run the widget task handler (headless JS in the app process). It shares the app's open store (`sharedStore()`), calls `applyWidgetAction` (or stores the page for `flip_page`), re-renders that widget, then redraws all placed widgets because one tap can show in several. Sync happens the next time the app runs.
+- **While the app runs:** `useHomeScreenWidgets` redraws placed widgets 400 ms after any store change and when the app goes to the background.
+- **Journal book:** arrow buttons and sticky-note tabs flip pages.
+- **Can't do:** swipe gestures, page-flip animation, scrolling on every launcher. Fonts come only from bundled files, so the system serif and handwriting fonts aren't available yet.
 
 ### 9.5 Desktop app and desktop widgets (Tauri 2)
 
@@ -412,4 +421,4 @@ Full-screen notebook with the same pages, a real 3D page-curl flip (Reanimated),
 
 On OxygenOS, set LifeOS's battery usage to allow background activity, or notifications and widget refreshes can be delayed (D-039).
 
-Secrets: only the Supabase URL and anon key are in the app (public by design, protected by RLS). The `.env` file is git-ignored and `.env.example` lists names only.
+Secrets: only the Supabase URL and publishable key are in the app (public by design, protected by RLS). They come from `EXPO_PUBLIC_SUPABASE_URL` / `EXPO_PUBLIC_SUPABASE_KEY`, with the project's own values as defaults in `apps/app/src/lib/sync.ts` so the Vercel and APK builds need no extra setup. The service-role key is never in the app or the repository.
