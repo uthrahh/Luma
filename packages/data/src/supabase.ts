@@ -84,7 +84,7 @@ export class SupabaseClient {
 
   constructor(private readonly options: SupabaseOptions) {
     this.base = options.url.replace(/\/+$/, "");
-    this.fetcher = options.fetch ?? ((url, init) => fetch(url, init));
+    this.fetcher = options.fetch ?? ((url, init) => (globalThis as unknown as { fetch: Fetch }).fetch(url, init));
     this.now = options.now ?? Date.now;
   }
 
@@ -244,7 +244,7 @@ export class SupabaseClient {
 
 async function read(response: { ok: boolean; status: number; text(): Promise<string> }): Promise<unknown> {
   const text = await response.text();
-  let body: unknown = null;
+  let body: unknown;
   try {
     body = text ? JSON.parse(text) : null;
   } catch {

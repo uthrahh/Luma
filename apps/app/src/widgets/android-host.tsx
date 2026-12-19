@@ -18,6 +18,7 @@ import type { WidgetAction, WidgetSize } from "@lifeos/domain";
 import { useEffect } from "react";
 import { AppState, Platform } from "react-native";
 import {
+  type WidgetConfigurationScreen,
   type WidgetInfo,
   type WidgetTaskHandlerProps,
   registerWidgetConfigurationScreen,
@@ -28,7 +29,6 @@ import {
 import { sharedStore } from "../lib/store";
 import { widgetContext } from "../lib/widget-bridge";
 import { ACT, renderHomeWidget, renderMessage, sizeFor } from "./android-render";
-import { ConfigureWidget } from "./ConfigureWidget";
 
 export const PROVIDERS = ["LifeOSSmall", "LifeOSWide", "LifeOSLarge"] as const;
 const PROVIDER_FOR: Record<WidgetSize, (typeof PROVIDERS)[number]> = {
@@ -150,9 +150,9 @@ export function useHomeScreenWidgets(store: RecordStore): void {
 let registered = false;
 
 /** Call once from the app entry, before the app renders. */
-export function registerHomeScreenWidgets(): void {
+export function registerHomeScreenWidgets(chooser: WidgetConfigurationScreen): void {
   if (!homeScreenWidgetsSupported || registered) return;
   registered = true;
   registerWidgetTaskHandler(handleTask);
-  registerWidgetConfigurationScreen(ConfigureWidget);
+  registerWidgetConfigurationScreen(chooser);
 }

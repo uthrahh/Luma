@@ -3,6 +3,7 @@ import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, Platform, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { type OpenState, StoreProvider, useStore } from "../lib/store";
+import { useSyncHost } from "../lib/sync";
 import { useWidgetHost } from "../lib/widget-bridge";
 import { useHomeScreenWidgets } from "../widgets/android-host";
 import { Button, T } from "../ui/kit";
@@ -42,11 +43,12 @@ function Fallback({ state }: { state: OpenState }) {
   );
 }
 
-/** Keeps web widget windows and home-screen widgets current. */
+/** Keeps web widget windows and home-screen widgets current, and runs sync. */
 function WidgetHost() {
   const store = useStore();
   useWidgetHost(store);
   useHomeScreenWidgets(store);
+  useSyncHost(store);
   return null;
 }
 

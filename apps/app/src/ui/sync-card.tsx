@@ -149,7 +149,12 @@ export function SyncCard({ pending }: { pending: number }) {
           disabled={busy || state.status === "syncing"}
           onPress={() => act(async () => (await controller.syncNow(), null))}
         />
-        <Button label="Sign out" kind="quiet" disabled={busy} onPress={() => act(async () => (await controller.signOut(), null))} />
+        <Button
+          label="Sign out"
+          kind="quiet"
+          disabled={busy}
+          onPress={() => act(async () => (await controller.signOut(), null))}
+        />
       </View>
       <T variant="small">Signing out keeps everything on this device.</T>
     </Card>

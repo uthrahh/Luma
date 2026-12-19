@@ -7,6 +7,7 @@ import { STARTER_FILES } from "../../lib/starter";
 import { useDerived, usePendingCount, useStore } from "../../lib/store";
 import { today } from "../../lib/today";
 import { Button, Card, Screen, Section, T } from "../../ui/kit";
+import { SyncCard } from "../../ui/sync-card";
 import { space, useTheme } from "../../ui/theme";
 
 type Message = { kind: "ok" | "error"; text: string; details?: string[] };
@@ -112,6 +113,10 @@ export default function SettingsScreen() {
         </Card>
       </Section>
 
+      <Section title="Sync">
+        <SyncCard pending={pending} />
+      </Section>
+
       <Section title="On this device">
         <Card style={{ gap: 6 }}>
           {counts
@@ -122,13 +127,6 @@ export default function SettingsScreen() {
                 <T>{c.count}</T>
               </View>
             ))}
-          <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: space.sm }}>
-            <T variant="muted">Changes waiting to sync</T>
-            <T>{pending}</T>
-          </View>
-          <T variant="small" style={{ marginTop: space.xs }}>
-            Sync with your other devices arrives once a Supabase project is connected.
-          </T>
         </Card>
       </Section>
 
