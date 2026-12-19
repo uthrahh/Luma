@@ -35,3 +35,6 @@ lifeos-personal-setup.json
 apps/app/dist/
 apps/app/.expo/
 apps/app/expo-env.d.ts
+
+# Built Android packages
+*.apk

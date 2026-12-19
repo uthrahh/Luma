@@ -32,6 +32,8 @@ cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
+On Windows, a deep repo path breaks the native build (CMake hits the 260-character path limit). Build from a short worktree instead: `git worktree add --detach C:/lo HEAD`, `npm ci` there, and add `externalNativeBuild { cmake { buildStagingDirectory = file("C:/cx") } }` inside `android { }` in the generated `android/app/build.gradle`.
+
 Then long-press the home screen → **Widgets** → **LifeOS**, or use **Add to home screen** on the app's Widgets screen.
 
 ## Load your personal setup
