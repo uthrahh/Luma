@@ -15,9 +15,10 @@ import {
 import { useEffect, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 
-export const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL ?? "";
+/** The owner's Supabase project. Override with EXPO_PUBLIC_SUPABASE_URL / _KEY for another project. */
+export const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL ?? "https://urequortpjryilczhnbu.supabase.co";
 /** The project's publishable key: public by design, row-level security protects the data. */
-export const SUPABASE_KEY = process.env.EXPO_PUBLIC_SUPABASE_KEY ?? "";
+export const SUPABASE_KEY = process.env.EXPO_PUBLIC_SUPABASE_KEY ?? "sb_publishable_WIubAC2mexTBLZlPMkPS2A_YnAkV7ry";
 export const syncConfigured = SUPABASE_URL !== "" && SUPABASE_KEY !== "";
 
 const SESSION_KEY = "auth_session";
